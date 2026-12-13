@@ -565,6 +565,25 @@
     renderNotice();
   }
 
+  // Tự động ghi 1 dòng vào "Ghi chú" mỗi khi có đổi lịch trực THẬT SỰ xảy ra
+  // (đổi ngay bởi cuongnt10, hoặc 1 yêu cầu đổi lịch vừa được duyệt) — để
+  // mọi người cùng xem được lịch sử đổi lịch ngay trong mục Ghi chú.
+  // "user" truyền vào là người KHỞI TẠO thay đổi đó (người kéo-thả/đổi
+  // trực tiếp, hoặc người đã GỬI yêu cầu — không phải người bấm Duyệt).
+  async function logScheduleChangeNote(nameA, dateALabel, nameB, dateBLabel, user) {
+    if (!(cfg.NOTES_SOURCE && cfg.NOTES_SOURCE.ENABLED)) return;
+    try {
+      const text =
+        "Đổi lịch trực: " + String(nameA || "") + " ngày " + String(dateALabel || "") +
+        " cho " + String(nameB || "") + " ngày " + String(dateBLabel || "");
+      await window.DutyNotes.addNote(cfg, text, user || state.authUser);
+      await loadNotes();
+    } catch (err) {
+      // Không chặn luồng đổi lịch chính nếu ghi log thất bại — chỉ cảnh báo nhẹ.
+      console.warn("Không ghi được log đổi lịch vào Ghi chú:", err.message || err);
+    }
+  }
+
   // ---------- Yêu cầu đổi lịch (kéo-thả) chờ duyệt ----------
   // cuongnt10 thấy TOÀN BỘ yêu cầu đang chờ duyệt (của mọi người gửi);
   // người khác chỉ thấy trạng thái các yêu cầu CỦA CHÍNH họ đã gửi.
@@ -592,11 +611,19 @@
   }
 
   async function approveRequestClick(id) {
+    // Lấy sẵn thông tin yêu cầu TRƯỚC khi duyệt (sau khi duyệt xong,
+    // loadRequests() sẽ làm mất dòng này khỏi state.pendingRequests).
+    const item = state.pendingRequests.find((it) => it.id === id);
     state.requestActionBusyId = id;
     state.requestActionError = "";
     renderNotice();
     try {
       await window.DutyEdit.approveRequest(cfg, id, state.authUser);
+      if (item) {
+        // "user khởi tạo" = người đã GỬI yêu cầu (requestedBy), không phải
+        // cuongnt10 là người bấm Duyệt.
+        await logScheduleChangeNote(item.aName, item.aDate, item.bName, item.bDate, item.requestedBy);
+      }
       await loadData(true);
       await loadRequests();
     } catch (err) {
@@ -936,6 +963,13 @@
       if (!window.confirm(msg)) return;
       try {
         await window.DutyEdit.swapNames(cfg, sourceRow.ref, targetRow.ref, state.authUser);
+        await logScheduleChangeNote(
+          sourceRow.name,
+          window.DutyCalendar.fmtDate(sourceRow.date),
+          targetRow.name,
+          window.DutyCalendar.fmtDate(targetRow.date),
+          state.authUser
+        );
         await loadData(true);
       } catch (err) {
         window.alert("Không đổi được lịch trực: " + (err.message || String(err)));

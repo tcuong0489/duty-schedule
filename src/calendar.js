@@ -74,9 +74,17 @@
     return safeName.replace(re, '<mark class="name-highlight">$1</mark>');
   }
 
+  // opts.status: "active" (đang trong ca -> xanh lá) | "upcoming" (ca sắp
+  // tới trong ngày, chưa bắt đầu -> vàng) | "past"/undefined (giữ màu bình
+  // thường theo loại ca). Dùng cho "Lịch trực hôm nay".
+  const STATUS_COLORS = {
+    active: { bg: "#dcfce7", text: "#15803d" },
+    upcoming: { bg: "#fef9c3", text: "#a16207" }
+  };
+
   function shiftTag(shiftType, colorMap, opts) {
     opts = opts || {};
-    const c = colorFor(colorMap, shiftType);
+    const c = (opts.status && STATUS_COLORS[opts.status]) || colorFor(colorMap, shiftType);
     const label = opts.short ? shortenShiftType(shiftType) : shiftType;
     return (
       '<span class="shift-tag" style="background:' +
@@ -183,16 +191,20 @@
     return /thvp/i.test(String(shiftType || ""));
   }
 
-  function rowCardHTML(r, colorMap, highlightQuery) {
+  // status: "active" | "upcoming" | "past" | undefined — xem STATUS_COLORS
+  // ở trên (tô màu thanh ca trực + tên theo đúng trạng thái trong ngày).
+  function rowCardHTML(r, colorMap, highlightQuery, status) {
     const amountStr = r.amount != null ? window.DutySheets.formatAmountVND(r.amount) : "";
+    const isActive = status === "active";
     return (
       '<div class="duty-card">' +
       '<div class="duty-card-top">' +
-      shiftTag(r.shiftType, colorMap, { note: r.note }) +
-      (amountStr ? '<span class="duty-amount">' + escapeHTML(amountStr) + "</span>" : "") +
+      shiftTag(r.shiftType, colorMap, { note: r.note, status: status }) +
       "</div>" +
-      '<div class="duty-name">' +
+      (amountStr ? '<div class="duty-amount">' + escapeHTML(amountStr) + "</div>" : "") +
+      '<div class="duty-name' + (isActive ? " duty-name-active" : "") + '">' +
       highlightName(r.name || "Chưa phân công", highlightQuery) +
+      (isActive ? ' <span class="duty-name-now-dot" title="Đang trực"></span>' : "") +
       "</div>" +
       "</div>"
     );

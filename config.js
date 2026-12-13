@@ -64,6 +64,7 @@ window.DUTY_CONFIG = {
   // chế bảo mật máy chủ.
   AUTH_USERS: {
     cuongnt10: "123",
+    ngocvth1: "1",
     nhandt5: "1",
     bangpt: "1",
     dungkt: "1",
@@ -94,7 +95,7 @@ window.DUTY_CONFIG = {
   // liệt kê dưới đây mới thấy mục "Tổng hợp theo người" và "Xuất Excel"
   // sau khi đăng nhập — các tài khoản khác đăng nhập vẫn chỉ xem lịch
   // trực + kéo-thả gửi yêu cầu đổi lịch (không thấy 2 mục này).
-  SUMMARY_EXPORT_USERS: ["cuongnt10", "nhandt5", "huydq", "toannq"],
+  SUMMARY_EXPORT_USERS: ["cuongnt10", "nhandt5", "huydq", "toannq","ngocvth1"],
 
   // ==========================================================
   // NGUỒN DỮ LIỆU PHỤ (lịch trực của đơn vị/bộ phận khác) — hiển thị

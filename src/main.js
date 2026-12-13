@@ -81,6 +81,7 @@
     searchShiftType: document.getElementById("searchShiftType"),
     btnRunSearch: document.getElementById("btnRunSearch"),
     searchResults: document.getElementById("searchResults"),
+    searchCount: document.getElementById("searchCount"),
     toggleSummaryBtn: document.getElementById("toggleSummaryBtn"),
     summaryWrap: document.getElementById("summaryWrap"),
     summaryBody: document.getElementById("summaryBody"),
@@ -824,8 +825,24 @@
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const rows = window.DutyCalendar.sortDutyRows(state.rows.filter((r) => window.DutyCalendar.sameDay(r.date, today)));
+
+    // Trạng thái từng ca trong ngày (so theo khung giờ thật của ca):
+    //  - "active": đang trong ca ngay lúc này -> tô XANH LÁ.
+    //  - "upcoming": ca sắp tới trong ngày, chưa bắt đầu -> tô VÀNG.
+    //  - "past"/undefined: ca đã qua hoặc không xác định được giờ -> giữ
+    //    màu bình thường theo loại ca (Onsite/Offline/Online...).
+    const now = new Date();
+    const overrides = cfg.SHIFT_TIME_OVERRIDES || {};
+    function rowStatus(r) {
+      const w = window.DutyNotification.resolveShiftWindow(r, overrides);
+      if (!w) return undefined;
+      if (now >= w.start && now < w.end) return "active";
+      if (now < w.start) return "upcoming";
+      return "past";
+    }
+
     el.todayGrid.innerHTML = rows.length
-      ? rows.map((r) => window.DutyCalendar.rowCardHTML(r, state.colorMap)).join("")
+      ? rows.map((r) => window.DutyCalendar.rowCardHTML(r, state.colorMap, "", rowStatus(r))).join("")
       : '<div class="empty-hint">Chưa có lịch trực hôm nay</div>';
   }
 
@@ -1183,15 +1200,74 @@
         .join("");
   }
 
+  // Ô ngày dùng <input type="text"> tự gõ theo đúng 1 định dạng dd/mm/yyyy
+  // CỐ ĐỊNH trên MỌI máy tính — không dùng <input type="date"> vì định
+  // dạng hiển thị của nó phụ thuộc ngôn ngữ/vùng (locale) của từng máy,
+  // có máy hiện mm/dd/yyyy, có máy hiện dd/mm/yyyy, gây nhầm lẫn.
   function parseDateInput(val) {
     if (!val) return null;
-    const [y, m, d] = val.split("-").map((x) => parseInt(x, 10));
-    const dt = new Date(y, m - 1, d);
+    const m = String(val)
+      .trim()
+      .match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (!m) return null;
+    const d = parseInt(m[1], 10);
+    const mo = parseInt(m[2], 10);
+    const y = parseInt(m[3], 10);
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+    const dt = new Date(y, mo - 1, d);
+    // Chặn ngày không có thật (vd 31/02/2026) — new Date tự "tràn" sang
+    // tháng sau, so lại ngày/tháng/năm để phát hiện.
+    if (dt.getDate() !== d || dt.getMonth() !== mo - 1 || dt.getFullYear() !== y) return null;
     dt.setHours(0, 0, 0, 0);
     return dt;
   }
 
+  // Gắn bộ tự-gõ-dấu-"/" cho ô ngày dạng text: người dùng chỉ cần gõ số
+  // liên tục (vd "13122026"), tự động hiện thành "13/12/2026".
+  function attachDateMask(inputEl) {
+    if (!inputEl) return;
+    inputEl.addEventListener("input", () => {
+      let digits = inputEl.value.replace(/\D/g, "").slice(0, 8);
+      let out = digits;
+      if (digits.length > 4) out = digits.slice(0, 2) + "/" + digits.slice(2, 4) + "/" + digits.slice(4);
+      else if (digits.length > 2) out = digits.slice(0, 2) + "/" + digits.slice(2);
+      inputEl.value = out;
+    });
+  }
+  [el.searchDateFrom, el.searchDateTo, el.exportDateFrom, el.exportDateTo].forEach(attachDateMask);
+
+  // Nút 📅 bên cạnh mỗi ô ngày: vẫn cho gõ tay dd/mm/yyyy như trên, NHƯNG
+  // cũng mở được lịch chọn ngày quen thuộc của trình duyệt (giống kiểu cũ)
+  // — chọn xong, ngày được ghi lại vào ô text đúng 1 định dạng dd/mm/yyyy
+  // cố định (không hiện dạng mm/dd/yyyy hay ngôn ngữ khác tuỳ máy).
+  document.querySelectorAll(".date-pick-btn").forEach((btn) => {
+    const textInput = document.getElementById(btn.dataset.for);
+    const pickerInput = document.getElementById(btn.dataset.for + "_picker");
+    if (!textInput || !pickerInput) return;
+    btn.addEventListener("click", () => {
+      const pad2 = (n) => String(n).padStart(2, "0");
+      const d = parseDateInput(textInput.value);
+      pickerInput.value = d ? d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) : "";
+      if (typeof pickerInput.showPicker === "function") {
+        try {
+          pickerInput.showPicker();
+          return;
+        } catch (e) {
+          /* rơi xuống cách dự phòng bên dưới */
+        }
+      }
+      pickerInput.focus();
+      pickerInput.click();
+    });
+    pickerInput.addEventListener("change", () => {
+      if (!pickerInput.value) return;
+      const [y, m, d] = pickerInput.value.split("-");
+      textInput.value = d + "/" + m + "/" + y;
+    });
+  });
+
   function showSearchPrompt() {
+    el.searchCount.innerHTML = "";
     el.searchResults.innerHTML =
       '<div class="no-results">Chọn "Từ ngày" và "Đến ngày", rồi bấm "🔍 Tìm kiếm" để xem kết quả.</div>';
   }
@@ -1203,8 +1279,11 @@
     const typeQ = el.searchShiftType.value;
 
     if (!fromQ || !toQ) {
-      el.searchResults.innerHTML =
-        '<div class="no-results">Vui lòng chọn đủ "Từ ngày" và "Đến ngày" rồi bấm "🔍 Tìm kiếm".</div>';
+      const bothEmpty = !el.searchDateFrom.value.trim() && !el.searchDateTo.value.trim();
+      el.searchCount.innerHTML = "";
+      el.searchResults.innerHTML = bothEmpty
+        ? '<div class="no-results">Vui lòng chọn đủ "Từ ngày" và "Đến ngày" rồi bấm "🔍 Tìm kiếm".</div>'
+        : '<div class="no-results">Ngày nhập chưa đúng định dạng dd/mm/yyyy (vd 01/12/2026).</div>';
       return;
     }
 
@@ -1218,6 +1297,19 @@
 
     results.sort((a, b) => a.date - b.date || a.name.localeCompare(b.name, "vi"));
 
+    // Thông báo tổng số ca trực + tổng số tiền tìm thấy theo đúng khoảng ngày đã chọn.
+    const totalAmount = results.reduce((sum, r) => sum + (r.amount != null ? r.amount : 0), 0);
+    el.searchCount.innerHTML =
+      '<div class="search-count">Tìm thấy <strong>' +
+      results.length +
+      "</strong> ca trực · Tổng tiền: <strong>" +
+      window.DutyCalendar.escapeHTML(window.DutySheets.formatAmountVND(totalAmount)) +
+      "</strong> · từ " +
+      window.DutyCalendar.fmtDate(fromQ) +
+      " đến " +
+      window.DutyCalendar.fmtDate(toQ) +
+      "</div>";
+
     el.searchResults.innerHTML = results.length
       ? results
           .map(
@@ -1225,10 +1317,10 @@
               '<div class="duty-card">' +
               '<div class="duty-card-top">' +
               window.DutyCalendar.shiftTag(r.shiftType, state.colorMap, { note: r.note }) +
-              (r.amount != null
-                ? '<span class="duty-amount">' + window.DutyCalendar.escapeHTML(window.DutySheets.formatAmountVND(r.amount)) + "</span>"
-                : "") +
               "</div>" +
+              (r.amount != null
+                ? '<div class="duty-amount">' + window.DutyCalendar.escapeHTML(window.DutySheets.formatAmountVND(r.amount)) + "</div>"
+                : "") +
               '<div class="duty-name">' + window.DutyCalendar.escapeHTML(r.name) + "</div>" +
               '<div class="duty-dept">' +
               window.DutyCalendar.fmtDate(r.date) +
@@ -1255,7 +1347,7 @@
     }
     // Chỉ tự chạy lại tìm kiếm nếu người dùng đã chọn đủ khoảng ngày từ trước
     // (ví dụ sau khi bấm Đồng bộ lại) — mặc định không tự hiện toàn bộ danh sách.
-    if (el.searchDateFrom.value && el.searchDateTo.value) {
+    if (parseDateInput(el.searchDateFrom.value) && parseDateInput(el.searchDateTo.value)) {
       runSearch();
     } else {
       showSearchPrompt();
@@ -1279,7 +1371,11 @@
     }
 
     try {
-      const fileLabel = el.exportDateFrom.value + "_den_" + el.exportDateTo.value;
+      // Lấy nhãn tên file từ chính Date đã parse (không dùng text gõ tay
+      // trực tiếp) để tránh dính dấu "/" làm hỏng tên file.
+      const pad2 = (n) => String(n).padStart(2, "0");
+      const fileDateLabel = (d) => pad2(d.getDate()) + pad2(d.getMonth() + 1) + d.getFullYear();
+      const fileLabel = fileDateLabel(fromQ) + "_den_" + fileDateLabel(toQ);
       const result = window.DutyExport.exportToExcel(state.rows, fromQ, toQ, fileLabel);
 
       if (!result.ok) {

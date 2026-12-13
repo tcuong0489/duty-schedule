@@ -98,10 +98,14 @@
       <div class="filters">
         <input type="text" id="searchName" placeholder="Tìm theo tên nhân viên..." />
         <label class="filter-date-label">Từ ngày
-          <input type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" class="date-dmy-input" id="searchDateFrom" title="Từ ngày (dd/mm/yyyy)" />
+          <input type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" class="date-dmy-input" id="searchDateFrom" title="Từ ngày (dd/mm/yyyy) — có thể gõ tay hoặc bấm lịch" />
+          <button type="button" class="date-pick-btn" data-for="searchDateFrom" title="Chọn trên lịch">📅</button>
+          <input type="date" class="date-pick-hidden" id="searchDateFrom_picker" tabindex="-1" aria-hidden="true" />
         </label>
         <label class="filter-date-label">Đến ngày
-          <input type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" class="date-dmy-input" id="searchDateTo" title="Đến ngày (dd/mm/yyyy)" />
+          <input type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" class="date-dmy-input" id="searchDateTo" title="Đến ngày (dd/mm/yyyy) — có thể gõ tay hoặc bấm lịch" />
+          <button type="button" class="date-pick-btn" data-for="searchDateTo" title="Chọn trên lịch">📅</button>
+          <input type="date" class="date-pick-hidden" id="searchDateTo_picker" tabindex="-1" aria-hidden="true" />
         </label>
         <select id="searchShiftType">
           <option value="">Tất cả loại ca</option>
@@ -120,10 +124,14 @@
       </div>
       <div class="filters">
         <label class="filter-date-label">Từ ngày
-          <input type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" class="date-dmy-input" id="exportDateFrom" title="Từ ngày (dd/mm/yyyy)" />
+          <input type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" class="date-dmy-input" id="exportDateFrom" title="Từ ngày (dd/mm/yyyy) — có thể gõ tay hoặc bấm lịch" />
+          <button type="button" class="date-pick-btn" data-for="exportDateFrom" title="Chọn trên lịch">📅</button>
+          <input type="date" class="date-pick-hidden" id="exportDateFrom_picker" tabindex="-1" aria-hidden="true" />
         </label>
         <label class="filter-date-label">Đến ngày
-          <input type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" class="date-dmy-input" id="exportDateTo" title="Đến ngày (dd/mm/yyyy)" />
+          <input type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" class="date-dmy-input" id="exportDateTo" title="Đến ngày (dd/mm/yyyy) — có thể gõ tay hoặc bấm lịch" />
+          <button type="button" class="date-pick-btn" data-for="exportDateTo" title="Chọn trên lịch">📅</button>
+          <input type="date" class="date-pick-hidden" id="exportDateTo_picker" tabindex="-1" aria-hidden="true" />
         </label>
         <button class="btn primary" id="btnExportExcel">⬇ Xuất file Excel (.xlsx)</button>
       </div>

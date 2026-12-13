@@ -63,7 +63,7 @@ window.DUTY_CONFIG = {
   // Đây chỉ là lớp bảo vệ đơn giản ở phía trình duyệt, không phải cơ
   // chế bảo mật máy chủ.
   AUTH_USERS: {
-    cuongnt10: "123456",
+    cuongnt10: "123",
     ngocvth1: "1",
     nhandt5: "1",
     bangpt: "1",

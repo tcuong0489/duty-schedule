@@ -1,0 +1,70 @@
+// ============================================================
+// notes.js — Ghi chú chung (hiển thị trong mục "Ghi chú" của Thông báo
+// lịch trực), lưu trữ qua Apps Script để MỌI NGƯỜI xem được. Mỗi THÁNG
+// có thể có NHIỀU dòng ghi chú (không còn ghi đè 1 dòng duy nhất nữa) —
+// chỉ tài khoản được khai báo (EDITOR_USERNAME, ví dụ "cuongnt10") mới
+// có nút "+ Thêm mới", và sửa/xoá được từng dòng ghi chú riêng lẻ.
+// ============================================================
+(function (global) {
+  "use strict";
+
+  // Lấy TOÀN BỘ ghi chú của THÁNG HIỆN TẠI (server tự tính tháng theo
+  // đồng hồ của Apps Script, xem monthKeyOf_ phía Apps Script).
+  async function fetchNotes(cfg) {
+    const sub = (cfg && cfg.NOTES_SOURCE) || {};
+    if (!sub.ENABLED || !sub.APPSCRIPT_URL) {
+      return { ok: true, enabled: false, items: [] };
+    }
+    try {
+      const urlNoCache = sub.APPSCRIPT_URL + (sub.APPSCRIPT_URL.includes("?") ? "&" : "?") + "_ts=" + Date.now();
+      const res = await fetch(urlNoCache, { cache: "no-store" });
+      if (!res.ok) throw new Error("Không tải được ghi chú (HTTP " + res.status + ")");
+      const json = await res.json();
+      const rawItems = Array.isArray(json.items) ? json.items : [];
+      return {
+        ok: true,
+        enabled: true,
+        items: rawItems.map((it) => ({
+          row: Number(it.row),
+          text: it.text || "",
+          updatedBy: it.updatedBy || "",
+          updatedAt: it.updatedAt || ""
+        }))
+      };
+    } catch (err) {
+      return { ok: false, enabled: true, error: err.message || String(err), items: [] };
+    }
+  }
+
+  async function postAction_(cfg, payload) {
+    const sub = (cfg && cfg.NOTES_SOURCE) || {};
+    if (!sub.APPSCRIPT_URL) {
+      throw new Error("Chưa cấu hình APPSCRIPT_URL cho NOTES_SOURCE trong config.js.");
+    }
+    // Gửi body dạng text/plain (mặc định của fetch khi body là string) để
+    // KHÔNG kích hoạt CORS preflight (OPTIONS) — Apps Script Web App không
+    // tự xử lý preflight, nên phải tránh để tránh lỗi "Failed to fetch".
+    const res = await fetch(sub.APPSCRIPT_URL, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error("Lỗi gửi yêu cầu (HTTP " + res.status + ")");
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error || "Không thực hiện được (không rõ lý do).");
+    return json;
+  }
+
+  function addNote(cfg, text, user) {
+    return postAction_(cfg, { action: "add", text: text, user: user });
+  }
+
+  function editNote(cfg, row, text, user) {
+    return postAction_(cfg, { action: "edit", row: row, text: text, user: user });
+  }
+
+  function deleteNote(cfg, row, user) {
+    return postAction_(cfg, { action: "delete", row: row, user: user });
+  }
+
+  global.DutyNotes = { fetchNotes, addNote, editNote, deleteNote };
+})(window);

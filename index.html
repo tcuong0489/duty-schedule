@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>LỊCH TRỰC</title>
+<link rel="stylesheet" href="src/style.css" />
+</head>
+<body>
+  <div class="app">
+
+    <!-- A. Header -->
+    <header class="app-header">
+      <div class="app-header-left">
+        <div class="app-logo" id="orgInitial">Đ</div>
+        <div class="app-title-group">
+          <h1>LỊCH TRỰC</h1>
+          <p class="org-name" id="orgName">ĐƠN VỊ CỦA BẠN</p>
+        </div>
+      </div>
+      <div class="app-header-right">
+        <div class="clock">
+          <div class="time" id="clockTime">--:--:--</div>
+          <div class="date" id="clockDate">--/--/----</div>
+        </div>
+        <span class="sync-badge loading" id="syncBadge">
+          <span class="sync-dot"></span><span id="syncBadgeText">Đang tải...</span>
+        </span>
+        <button class="btn primary" id="btnReload" title="Đồng bộ lại dữ liệu">⟳ Đồng bộ</button>
+        <button class="btn no-print" id="btnPrint" title="In lịch trực">🖶 In lịch</button>
+        <button class="btn no-print" id="btnLogin" title="Đăng nhập để xem Tổng hợp &amp; Xuất Excel">🔒 Đăng nhập</button>
+      </div>
+    </header>
+
+    <div id="stateBanners"></div>
+
+    <!-- B. Thông báo lịch trực -->
+    <section class="notice-panel">
+      <h2>Thông báo lịch trực</h2>
+
+      <!-- B0. Trực hỗ trợ khác (nguồn phụ, chỉ hiện nếu bật ENABLED trong config.js) -->
+      <div id="secondaryNoticeWrap" class="secondary-notice" style="display:none;">
+        <div class="secondary-notice-title" id="secondaryNoticeTitle">Trực hỗ trợ khác hôm nay</div>
+        <div class="secondary-notice-groups" id="secondaryNoticeGroups"></div>
+      </div>
+
+      <div class="notice-grid" id="noticeGrid">
+        <div class="notice-block">
+          <div class="notice-label">Đang trực</div>
+          <div class="notice-empty">Đang tải dữ liệu...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- C. Lịch trực hôm nay -->
+    <section class="section">
+      <div class="section-head">
+        <h2>Lịch trực hôm nay</h2>
+      </div>
+      <div class="today-grid" id="todayGrid"></div>
+    </section>
+
+    <!-- D. Lịch theo tháng (chính) / theo tuần -->
+    <section class="section">
+      <div class="section-head">
+        <h2 id="upcomingTitle">Lịch trực theo tháng</h2>
+        <div class="view-toggle">
+          <button id="viewMonthBtn" class="active">Tháng</button>
+          <button id="viewWeekBtn">7 ngày tới</button>
+        </div>
+      </div>
+
+      <div class="month-name-filter-bar">
+        <input type="text" id="monthNameFilter" placeholder="Lọc nhanh theo tên trong tháng này..." />
+        <button class="btn" id="clearMonthNameFilter" style="display:none;">Xoá lọc ✕</button>
+      </div>
+
+      <div id="monthView">
+        <div class="month-nav">
+          <button class="btn" id="monthPrevBtn">‹ Tháng trước</button>
+          <strong id="monthLabel"></strong>
+          <button class="btn" id="monthNextBtn">Tháng sau ›</button>
+        </div>
+        <div id="monthGrid"></div>
+        <p class="hint-text">Bấm vào một ngày để xem đầy đủ danh sách người trực.</p>
+      </div>
+
+      <div class="week-grid" id="weekGrid" style="display:none;"></div>
+
+      <div id="dayDetailPanel" class="day-detail" style="display:none;"></div>
+    </section>
+
+    <!-- E. Tìm kiếm -->
+    <section class="section">
+      <div class="section-head">
+        <h2>Tìm kiếm</h2>
+      </div>
+      <div class="filters">
+        <input type="text" id="searchName" placeholder="Tìm theo tên nhân viên..." />
+        <label class="filter-date-label">Từ ngày
+          <input type="date" id="searchDateFrom" title="Từ ngày" />
+        </label>
+        <label class="filter-date-label">Đến ngày
+          <input type="date" id="searchDateTo" title="Đến ngày" />
+        </label>
+        <select id="searchShiftType">
+          <option value="">Tất cả loại ca</option>
+        </select>
+        <button class="btn primary" id="btnRunSearch">🔍 Tìm kiếm</button>
+      </div>
+      <p class="hint-text">Chọn đủ "Từ ngày" và "Đến ngày" rồi bấm "Tìm kiếm" để xem kết quả.</p>
+      <div class="search-results" id="searchResults"></div>
+    </section>
+
+    <!-- F0. Xuất Excel theo khoảng ngày (chỉ hiện sau khi đăng nhập) -->
+    <section class="section" id="exportSection" style="display:none;">
+      <div class="section-head">
+        <h2>Xuất Excel</h2>
+      </div>
+      <div class="filters">
+        <label class="filter-date-label">Từ ngày
+          <input type="date" id="exportDateFrom" title="Từ ngày" />
+        </label>
+        <label class="filter-date-label">Đến ngày
+          <input type="date" id="exportDateTo" title="Đến ngày" />
+        </label>
+        <button class="btn primary" id="btnExportExcel">⬇ Xuất file Excel (.xlsx)</button>
+      </div>
+      <p class="hint-text">
+        File xuất gồm 2 bảng trong CÙNG 1 file: bảng "Tổng hợp" (Tên, Ngày, Mã nhân viên, Số tiền,
+        Ca trực, Tổng tiền — tổng tiền của từng người trong khoảng ngày đã chọn, hiện ở dòng đầu
+        tiên của người đó) và bảng "Chi tiết" (Ngày trực, Họ tên, Số tiền, Loại ca — liệt kê từng
+        dòng theo ngày, giống định dạng bảng gốc). Mã nhân viên lấy theo bảng tra cứu
+        <code>src/staff.js</code>.
+      </p>
+      <div id="exportMsg"></div>
+    </section>
+
+    <!-- F. Tổng hợp theo người (trong tháng đang xem) (chỉ hiện sau khi đăng nhập) -->
+    <section class="section" id="summarySection" style="display:none;">
+      <div class="section-head">
+        <h2>Tổng hợp theo người (tháng đang xem)</h2>
+        <button class="btn" id="toggleSummaryBtn">Ẩn/hiện</button>
+      </div>
+      <div id="summaryWrap">
+        <table class="summary-table" id="summaryTable">
+          <thead>
+            <tr><th>Tên</th><th>Số ca trực</th><th>Tổng tiền</th></tr>
+          </thead>
+          <tbody id="summaryBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="app-footer">
+      Cập nhật lần cuối: <span id="lastSyncedText">—</span> · Nguồn dữ liệu: <span id="dataSourceText">—</span>
+    </footer>
+  </div>
+
+  <!-- Modal đăng nhập: xem mục Tổng hợp theo người & Xuất Excel -->
+  <div id="loginModal" class="login-modal no-print" style="display:none;">
+    <div class="login-modal-box">
+      <h3>Đăng nhập</h3>
+      <p class="hint-text">
+        Đăng nhập để xem mục "Tổng hợp theo người" và "Xuất Excel".
+      </p>
+      <input type="text" id="loginUsername" placeholder="Tên đăng nhập" autocomplete="username" />
+      <input type="password" id="loginPassword" placeholder="Mật khẩu" autocomplete="current-password" />
+      <div id="loginError" class="login-error"></div>
+      <div class="login-modal-actions">
+        <button class="btn" id="loginCancelBtn">Huỷ</button>
+        <button class="btn primary" id="loginSubmitBtn">Đăng nhập</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="src/staff.js"></script>
+  <script src="vendor/xlsx.full.min.js"></script>
+  <script src="src/sheets.js"></script>
+  <script src="src/secondary.js"></script>
+  <script src="src/notes.js"></script>
+  <script src="src/edit.js"></script>
+  <script src="src/calendar.js"></script>
+  <script src="src/notification.js"></script>
+  <script src="src/export.js"></script>
+  <script src="src/main.js"></script>
+</body>
+</html>

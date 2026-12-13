@@ -57,13 +57,11 @@ a { color: var(--blue); }
 
 .app-header-left { display: flex; align-items: center; gap: 12px; }
 
-.app-logo {
-  width: 40px; height: 40px;
-  border-radius: 10px;
-  background: var(--blue);
-  color: #fff;
-  display: flex; align-items: center; justify-content: center;
-  font-weight: 700; font-size: 16px;
+.app-logo-img {
+  height: 40px;
+  width: auto;
+  display: block;
+  object-fit: contain;
 }
 
 .app-title-group h1 {
@@ -147,6 +145,16 @@ a { color: var(--blue); }
   margin-bottom: 6px;
 }
 .note-sticky:last-child { margin-bottom: 0; }
+/* Dòng ghi chú đã ẨN — chỉ cuongnt10 mới render tới đây (người khác đã bị
+   lọc ra từ trước), đánh dấu rõ bằng viền đứt + nhãn để không nhầm với
+   ghi chú bình thường. */
+.note-sticky-hidden {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1.5px dashed rgba(71, 85, 105, 0.45);
+  box-shadow: none;
+}
+.note-hidden-label { font-size: 10.5px; font-weight: 700; opacity: 0.8; margin-bottom: 2px; }
 .note-sticky-clickable { cursor: pointer; transition: transform 0.12s ease; }
 .note-sticky-clickable:hover { transform: rotate(0deg) scale(1.01); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.32); }
 .note-sticky-empty {

@@ -10,13 +10,18 @@
 
   // Lấy TOÀN BỘ ghi chú của THÁNG HIỆN TẠI (server tự tính tháng theo
   // đồng hồ của Apps Script, xem monthKeyOf_ phía Apps Script).
-  async function fetchNotes(cfg) {
+  // Truyền kèm "user" hiện đang đăng nhập — server dùng để quyết định có
+  // trả kèm các dòng ĐÃ ẨN hay không: CHỈ tài khoản được phép (xem
+  // ALLOWED_USERS phía Apps Script) mới nhận được các dòng này, người khác
+  // không bao giờ thấy nội dung của dòng đã ẩn (kể cả trong dữ liệu trả về).
+  async function fetchNotes(cfg, user) {
     const sub = (cfg && cfg.NOTES_SOURCE) || {};
     if (!sub.ENABLED || !sub.APPSCRIPT_URL) {
       return { ok: true, enabled: false, items: [] };
     }
     try {
-      const urlNoCache = sub.APPSCRIPT_URL + (sub.APPSCRIPT_URL.includes("?") ? "&" : "?") + "_ts=" + Date.now();
+      const sep = sub.APPSCRIPT_URL.includes("?") ? "&" : "?";
+      const urlNoCache = sub.APPSCRIPT_URL + sep + "_ts=" + Date.now() + "&user=" + encodeURIComponent(user || "");
       const res = await fetch(urlNoCache, { cache: "no-store" });
       if (!res.ok) throw new Error("Không tải được ghi chú (HTTP " + res.status + ")");
       const json = await res.json();
@@ -28,7 +33,8 @@
           row: Number(it.row),
           text: it.text || "",
           updatedBy: it.updatedBy || "",
-          updatedAt: it.updatedAt || ""
+          updatedAt: it.updatedAt || "",
+          hidden: !!it.hidden
         }))
       };
     } catch (err) {
@@ -66,5 +72,16 @@
     return postAction_(cfg, { action: "delete", row: row, user: user });
   }
 
-  global.DutyNotes = { fetchNotes, addNote, editNote, deleteNote };
+  // ẨN 1 dòng ghi chú — KHÔNG xoá dữ liệu trong sheet, chỉ đánh dấu ẩn
+  // khỏi danh sách hiển thị cho mọi người (xem Apps Script phía server).
+  function hideNote(cfg, row, user) {
+    return postAction_(cfg, { action: "hide", row: row, user: user });
+  }
+
+  // BỎ ẨN — hiện lại dòng ghi chú cho TẤT CẢ mọi người xem như bình thường.
+  function unhideNote(cfg, row, user) {
+    return postAction_(cfg, { action: "unhide", row: row, user: user });
+  }
+
+  global.DutyNotes = { fetchNotes, addNote, editNote, deleteNote, hideNote, unhideNote };
 })(window);

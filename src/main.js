@@ -52,7 +52,6 @@
   // ---------- DOM refs ----------
   const el = {
     orgName: document.getElementById("orgName"),
-    orgInitial: document.getElementById("orgInitial"),
     clockTime: document.getElementById("clockTime"),
     clockDate: document.getElementById("clockDate"),
     syncBadge: document.getElementById("syncBadge"),
@@ -196,9 +195,10 @@
   applyAuthUI();
 
   // ---------- Header: org name + clock ----------
+  // Logo SHB giờ là ảnh cố định (assets/logo-shb.png) ở index.html, không
+  // còn ô chữ cái viết tắt (orgInitial) nữa.
   if (cfg.ORG_NAME) {
     el.orgName.textContent = cfg.ORG_NAME;
-    el.orgInitial.textContent = cfg.ORG_NAME.trim().charAt(0).toUpperCase();
   }
 
   function pad(n) { return String(n).padStart(2, "0"); }
@@ -381,9 +381,13 @@
         "</div>";
     }
 
-    // Danh sách TOÀN BỘ ghi chú của tháng hiện tại — mỗi dòng sửa/xoá riêng.
-    if (state.notes.length) {
-      html += state.notes.map((item) => noteItemHTML(item)).join("");
+    // Danh sách ghi chú của tháng hiện tại — mỗi dòng sửa/xoá/ẩn riêng.
+    // Dòng đã ẨN: CHỈ canEditNote (cuongnt10) mới thấy (kèm nút "Bỏ ẩn"),
+    // người khác hoàn toàn không thấy gì (server cũng không trả dữ liệu
+    // này cho họ — xem notes.js fetchNotes()).
+    const visibleNotes = canEditNote ? state.notes : state.notes.filter((n) => !n.hidden);
+    if (visibleNotes.length) {
+      html += visibleNotes.map((item) => noteItemHTML(item)).join("");
     } else if (!state.noteAdding) {
       if (canEditNote) {
         html +=
@@ -427,8 +431,15 @@
       );
     }
 
+    // Dòng đã ẨN chỉ render tới đây khi canEditNote=true (đã lọc ở
+    // visibleNotes phía trên) — chỉ cuongnt10 mới nhìn thấy nhãn này.
+    const hideToggleBtn = item.hidden
+      ? '<button class="note-icon-btn" data-action="note-unhide" data-row="' + item.row + '" title="Bỏ ẩn (hiện lại cho mọi người)">👁 Bỏ ẩn</button>'
+      : '<button class="note-icon-btn" data-action="note-hide" data-row="' + item.row + '" title="Ẩn (chỉ mình bạn còn thấy, không xoá dữ liệu)">🙈</button>';
+
     return (
-      '<div class="note-sticky">' +
+      '<div class="note-sticky' + (item.hidden ? " note-sticky-hidden" : "") + '">' +
+      (item.hidden ? '<div class="note-hidden-label">🙈 Đã ẩn — chỉ bạn thấy dòng này</div>' : "") +
       '<div class="note-text-display">' +
       window.DutyCalendar.escapeHTML(item.text) +
       (item.updatedBy
@@ -437,7 +448,8 @@
       (canEditNote
         ? '<span class="note-item-actions">' +
           '<button class="note-icon-btn" data-action="note-edit" data-row="' + item.row + '" title="Sửa">✎</button>' +
-          '<button class="note-icon-btn" data-action="note-delete" data-row="' + item.row + '" title="Xoá">🗑</button>' +
+          '<button class="note-icon-btn" data-action="note-delete" data-row="' + item.row + '" title="Xoá hẳn">🗑</button>' +
+          hideToggleBtn +
           "</span>"
         : "") +
       "</div>" +
@@ -541,10 +553,11 @@
         }
       });
     });
+    // Xoá HẲN — mất dữ liệu luôn trong Google Sheet, không khôi phục được.
     el.noticeGrid.querySelectorAll('[data-action="note-delete"]').forEach((btn) => {
       btn.addEventListener("click", async () => {
         const row = Number(btn.getAttribute("data-row"));
-        if (!window.confirm("Xoá dòng ghi chú này?")) return;
+        if (!window.confirm("Xoá HẲN dòng ghi chú này? (Mất dữ liệu, KHÔNG khôi phục được — nếu chỉ muốn tạm giấu đi, dùng nút 🙈 Ẩn)")) return;
         try {
           await window.DutyNotes.deleteNote(cfg, row, state.authUser);
           await loadNotes();
@@ -553,12 +566,39 @@
         }
       });
     });
+    // Ẩn (KHÔNG xoá dữ liệu thật) — dữ liệu vẫn còn nguyên trong Google
+    // Sheet, chỉ KHÔNG AI (ngoài cuongnt10) còn thấy nữa — khôi phục được
+    // bằng nút "Bỏ ẩn" bên dưới.
+    el.noticeGrid.querySelectorAll('[data-action="note-hide"]').forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const row = Number(btn.getAttribute("data-row"));
+        if (!window.confirm("Ẩn dòng ghi chú này? (Không xoá dữ liệu — chỉ mình bạn còn thấy, có thể Bỏ ẩn lại sau)")) return;
+        try {
+          await window.DutyNotes.hideNote(cfg, row, state.authUser);
+          await loadNotes();
+        } catch (err) {
+          window.alert("Không ẩn được: " + (err.message || String(err)));
+        }
+      });
+    });
+    // Bỏ ẩn — hiện lại cho TẤT CẢ mọi người xem như bình thường.
+    el.noticeGrid.querySelectorAll('[data-action="note-unhide"]').forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const row = Number(btn.getAttribute("data-row"));
+        try {
+          await window.DutyNotes.unhideNote(cfg, row, state.authUser);
+          await loadNotes();
+        } catch (err) {
+          window.alert("Không bỏ ẩn được: " + (err.message || String(err)));
+        }
+      });
+    });
   }
 
   // ---------- Ghi chú chung (nguồn phụ, lưu qua Apps Script) ----------
   async function loadNotes() {
     if (!(cfg.NOTES_SOURCE && cfg.NOTES_SOURCE.ENABLED)) return;
-    const result = await window.DutyNotes.fetchNotes(cfg);
+    const result = await window.DutyNotes.fetchNotes(cfg, state.authUser);
     if (!result.ok) return; // lỗi tải ghi chú không chặn phần còn lại của trang
     if (state.noteAdding || state.noteEditingRow !== null) return; // đang sửa dở thì không ghi đè
     state.notes = result.items || [];

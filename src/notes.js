@@ -83,5 +83,13 @@
     return postAction_(cfg, { action: "unhide", row: row, user: user });
   }
 
-  global.DutyNotes = { fetchNotes, addNote, editNote, deleteNote, hideNote, unhideNote };
+  // Ghi 1 dòng vào sheet "login" (cùng Google Sheet Ghi chú): username + ngày giờ
+  // đăng nhập (giờ server). Lỗi ở đây KHÔNG chặn việc đăng nhập.
+  async function logLogin(cfg, username) {
+    const sub = (cfg && cfg.NOTES_SOURCE) || {};
+    if (!sub.ENABLED || !sub.APPSCRIPT_URL) return;
+    await postAction_(cfg, { action: "login", user: username });
+  }
+
+  global.DutyNotes = { fetchNotes, addNote, editNote, deleteNote, hideNote, unhideNote, logLogin };
 })(window);

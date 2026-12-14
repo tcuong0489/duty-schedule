@@ -84,6 +84,7 @@
     toggleSummaryBtn: document.getElementById("toggleSummaryBtn"),
     summaryWrap: document.getElementById("summaryWrap"),
     summaryBody: document.getElementById("summaryBody"),
+    summaryHead: document.getElementById("summaryHead"),
     lastSyncedText: document.getElementById("lastSyncedText"),
     dataSourceText: document.getElementById("dataSourceText"),
     exportDateFrom: document.getElementById("exportDateFrom"),
@@ -157,9 +158,13 @@
     const p = el.loginPassword.value || "";
     if (u && AUTH_USERS_LOWER[u] != null && String(AUTH_USERS_LOWER[u]) === p) {
       state.authUser = u; // lưu dạng chữ thường để so khớp nhất quán (vd với EDITOR_USERNAME)
-      try { sessionStorage.setItem(AUTH_STORAGE_KEY, u); } catch (e) {}
+      try { localStorage.setItem(AUTH_STORAGE_KEY, u); } catch (e) {}
       applyAuthUI();
       closeLoginModal();
+      // Ghi nhật ký đăng nhập (sheet "login") — chạy nền, không chặn việc đăng nhập.
+      if (window.DutyNotes && window.DutyNotes.logLogin) {
+        window.DutyNotes.logLogin(cfg, u).catch((err) => console.warn("Không ghi được nhật ký đăng nhập:", err.message || err));
+      }
     } else {
       el.loginError.textContent = "Sai tên đăng nhập hoặc mật khẩu.";
     }
@@ -167,7 +172,7 @@
 
   function logout() {
     state.authUser = null;
-    try { sessionStorage.removeItem(AUTH_STORAGE_KEY); } catch (e) {}
+    try { localStorage.removeItem(AUTH_STORAGE_KEY); } catch (e) {}
     applyAuthUI();
   }
 
@@ -187,9 +192,9 @@
     });
   });
 
-  // Khôi phục đăng nhập theo phiên trình duyệt (sessionStorage)
+  // Khôi phục đăng nhập đã lưu (localStorage — giữ qua nhiều tab và lần mở lại trình duyệt)
   try {
-    const saved = sessionStorage.getItem(AUTH_STORAGE_KEY);
+    const saved = localStorage.getItem(AUTH_STORAGE_KEY);
     if (saved && AUTH_USERS_LOWER[saved.toLowerCase()] != null) state.authUser = saved.toLowerCase();
   } catch (e) {}
   applyAuthUI();
@@ -277,8 +282,32 @@
   function renderLegend() {}
 
   // ---------- Render: notice banner (đang trực / sắp tới) ----------
+  // ---- Khung giờ "hiệu lực" của 1 ca (dùng cho khối thông báo + màu thẻ hôm nay) ----
+  function isOnline247Shift(shiftType) {
+    const t = String(shiftType || "").toLowerCase();
+    return t.includes("online") && t.includes("247");
+  }
+  function isOnsiteEndOfDayShift(shiftType) {
+    const t = String(shiftType || "").toLowerCase();
+    return t.includes("cuối ngày") && t.includes("onsite");
+  }
+  // - Thứ 2–6: ca "Trực 247 Online (17h–24h)" chỉ bắt đầu thực sự lúc 20h00.
+  // - Ca THVP thứ 7: coi như trực từ 00h00 sáng (đến giờ kết thúc của ca).
+  function effectiveShiftWindow(r) {
+    const w = window.DutyNotification.resolveShiftWindow(r, cfg.SHIFT_TIME_OVERRIDES || {});
+    if (!w) return null;
+    const d = r.date.getDay();
+    const isWd = d >= 1 && d <= 5;
+    if (isWd && isOnline247Shift(r.shiftType) && /17h/.test(r.shiftType)) {
+      w.start = new Date(r.date); w.start.setHours(20, 0, 0, 0);
+    } else if (!isWd && /thvp/i.test(String(r.shiftType || ""))) {
+      w.start = new Date(r.date); w.start.setHours(0, 0, 0, 0);
+    }
+    return w;
+  }
+
   function renderNotice() {
-    const { current, next, unresolvedToday } = window.DutyNotification.computeNowAndNext(
+    const { unresolvedToday } = window.DutyNotification.computeNowAndNext(
       state.rows,
       cfg.SHIFT_TIME_OVERRIDES || {},
       new Date()
@@ -296,26 +325,26 @@
     const dow = todayForLabel.getDay(); // 0 = CN, 1-5 = Thứ 2 - Thứ 6, 6 = Thứ 7
     const isWeekday = dow >= 1 && dow <= 5;
     const hh = todayForLabel.getHours();
-    const mm = todayForLabel.getMinutes();
-    const beforeEveningCutoff = hh < 19 || (hh === 19 && mm < 30);
+    const nowDate = new Date();
+    // Thứ 2–6: trước 20h00 là "Onsite cuối ngày", từ 20h00 là "Online 247".
+    const beforeEveningCutoff = hh < 20;
 
-    function isOnsiteEndOfDayShift(shiftType) {
-      const t = String(shiftType || "").toLowerCase();
-      return t.includes("cuối ngày") && t.includes("onsite");
-    }
-    function isOnline247Shift(shiftType) {
-      const t = String(shiftType || "").toLowerCase();
-      return t.includes("online") && t.includes("247");
-    }
+    const badgeOf = (r) => window.DutyCalendar.thvpBadgeHTML(r.shiftType, r.note);
+    const rowsToday = state.rows.filter((r) => window.DutyCalendar.sameDay(r.date, todayForLabel));
+
+    // Thứ 7/CN: tính theo KHUNG GIỜ THỰC của ca (ca THVP thứ 7 coi như trực
+    // từ 00h00 sáng) — dùng chung với màu "Lịch trực hôm nay".
+    const weekendWindows = rowsToday
+      .map((r) => ({ row: r, w: effectiveShiftWindow(r) }))
+      .filter((x) => x.w);
 
     let centerRows;
     if (isWeekday) {
-      const todayRows = state.rows.filter((r) => window.DutyCalendar.sameDay(r.date, todayForLabel));
       centerRows = beforeEveningCutoff
-        ? todayRows.filter((r) => isOnsiteEndOfDayShift(r.shiftType))
-        : todayRows.filter((r) => isOnline247Shift(r.shiftType));
+        ? rowsToday.filter((r) => isOnsiteEndOfDayShift(r.shiftType))
+        : rowsToday.filter((r) => isOnline247Shift(r.shiftType));
     } else {
-      centerRows = current; // Thứ 7/CN: giữ nguyên theo khung giờ hiện tại
+      centerRows = weekendWindows.filter((x) => nowDate >= x.w.start && nowDate < x.w.end).map((x) => x.row);
     }
 
     html +=
@@ -326,26 +355,49 @@
       html += centerRows
         .map(
           (r) =>
-            '<div class="notice-name">' + window.DutyCalendar.escapeHTML(r.name) + "</div>" +
+            '<div class="notice-name">' + window.DutyCalendar.escapeHTML(r.name) + badgeOf(r) + "</div>" +
             '<div class="notice-meta">' + window.DutyCalendar.escapeHTML(r.shiftType) + "</div>"
         )
         .join("<hr style='opacity:.2;margin:6px 0;'>");
     } else {
-      html += '<div class="notice-empty">Không có ai đang trực</div>';
+      html += '<div class="notice-empty">Chưa có lịch trực</div>';
     }
     html += "</div>";
 
-    html += '<div class="notice-block"><div class="notice-label">Ca trực tiếp theo</div>';
-    if (next) {
-      html +=
-        '<div class="notice-name">' + window.DutyCalendar.escapeHTML(next.row.name) + "</div>" +
-        '<div class="notice-meta">' +
-        window.DutyCalendar.fmtDate(next.row.date) + " · bắt đầu " +
-        pad(next.start.getHours()) + ":" + pad(next.start.getMinutes()) +
-        "</div>" +
-        '<div class="notice-meta">' + window.DutyCalendar.escapeHTML(next.row.shiftType) + "</div>";
+    // Khối "Ca trực tiếp theo" (chỉ tính trong CHÍNH NGÀY HÔM NAY):
+    //   - Thứ 2–6, trước 20h00: toàn bộ người trực "Online 247", bắt đầu 20:00.
+    //   - Thứ 2–6, từ 20h00: để trống.
+    //   - Thứ 7/CN: các ca có giờ bắt đầu sớm nhất còn lại trong ngày.
+    let nextRows = [];
+    let nextStartLabel = "";
+    if (isWeekday) {
+      if (beforeEveningCutoff) {
+        nextRows = rowsToday.filter((r) => isOnline247Shift(r.shiftType));
+        nextStartLabel = "20:00";
+      }
     } else {
-      html += '<div class="notice-empty">Chưa có lịch sắp tới</div>';
+      const later = weekendWindows.filter((x) => x.w.start > nowDate);
+      if (later.length) {
+        const minStart = Math.min.apply(null, later.map((x) => x.w.start.getTime()));
+        const first = later.filter((x) => x.w.start.getTime() === minStart);
+        nextRows = first.map((x) => x.row);
+        const st = first[0].w.start;
+        nextStartLabel = pad(st.getHours()) + ":" + pad(st.getMinutes());
+      }
+    }
+
+    html += '<div class="notice-block"><div class="notice-label">Ca trực tiếp theo</div>';
+    if (nextRows.length) {
+      html += nextRows
+        .map(
+          (r) =>
+            '<div class="notice-name">' + window.DutyCalendar.escapeHTML(r.name) + badgeOf(r) + "</div>" +
+            '<div class="notice-meta">' + window.DutyCalendar.fmtDate(todayForLabel) + " · bắt đầu " + nextStartLabel + "</div>" +
+            '<div class="notice-meta">' + window.DutyCalendar.escapeHTML(r.shiftType) + "</div>"
+        )
+        .join("<hr style='opacity:.2;margin:6px 0;'>");
+    } else {
+      html += '<div class="notice-empty">Chưa có ca tiếp theo</div>';
     }
     html += "</div>";
 
@@ -901,7 +953,7 @@
     const now = new Date();
     const overrides = cfg.SHIFT_TIME_OVERRIDES || {};
     function rowStatus(r) {
-      const w = window.DutyNotification.resolveShiftWindow(r, overrides);
+      const w = effectiveShiftWindow(r);
       if (!w) return undefined;
       if (now >= w.start && now < w.end) return "active";
       if (now < w.start) return "upcoming";
@@ -1021,7 +1073,7 @@
     const msg =
       'Gửi YÊU CẦU đổi ngày trực giữa "' + sourceRow.name + '" (' + window.DutyCalendar.fmtDate(sourceRow.date) + ')' +
       ' và "' + targetRow.name + '" (' + window.DutyCalendar.fmtDate(targetRow.date) + ')' +
-      " — chờ cuongnt10 duyệt, lịch chưa đổi ngay?";
+      " — gửi yêu cầu chờ duyệt.";
     if (!window.confirm(msg)) return;
     try {
       await window.DutyEdit.requestSwap(cfg, sourceRow.ref, targetRow.ref, state.authUser);
@@ -1224,36 +1276,103 @@
   });
 
   // ---------- Monthly per-person summary ----------
+  // Bảng: Nhân sự | Tổng ca | (1 cột cho mỗi loại ca: số ca của người đó) | Tổng tiền
+  // Bấm vào tiêu đề cột để sắp xếp tăng/giảm (bấm lại để đảo chiều).
+  const summarySort = { key: "total", dir: -1 };
+  const SUMMARY_SHIFT_PREFIX = "shift:";
+
+  function summaryCellValue(e, key) {
+    if (key === "name") return e.name;
+    if (key === "count") return e.count;
+    if (key === "total") return e.total;
+    return e.shifts[key.slice(SUMMARY_SHIFT_PREFIX.length)] || 0;
+  }
+
   function renderMonthSummary() {
     const y = state.monthCursor.getFullYear();
     const m = state.monthCursor.getMonth();
     const rowsInMonth = state.rows.filter((r) => r.date.getFullYear() === y && r.date.getMonth() === m);
 
+    // Danh sách loại ca xuất hiện trong tháng (mỗi loại thành 1 cột)
+    const shiftTypes = Array.from(new Set(rowsInMonth.map((r) => r.shiftType || "").filter(Boolean))).sort((a, b) =>
+      a.localeCompare(b, "vi")
+    );
+
     const byName = new Map();
     rowsInMonth.forEach((r) => {
-      const entry = byName.get(r.name) || { count: 0, total: 0 };
-      entry.count += 1;
-      entry.total += r.amount || 0;
-      byName.set(r.name, entry);
+      let e = byName.get(r.name);
+      if (!e) {
+        e = { name: r.name, count: 0, total: 0, shifts: {} };
+        byName.set(r.name, e);
+      }
+      e.count += 1;
+      e.total += r.amount || 0;
+      const st = r.shiftType || "";
+      if (st) e.shifts[st] = (e.shifts[st] || 0) + 1;
     });
 
-    const list = Array.from(byName.entries()).sort((a, b) => b[1].total - a[1].total);
+    const list = Array.from(byName.values()).sort((a, b) => {
+      const va = summaryCellValue(a, summarySort.key);
+      const vb = summaryCellValue(b, summarySort.key);
+      const cmp = typeof va === "string" ? va.localeCompare(vb, "vi") : va - vb;
+      return cmp * summarySort.dir || a.name.localeCompare(b.name, "vi");
+    });
+
+    // Tiêu đề: có thể bấm để sắp xếp
+    const headCols = [
+      { key: "name", label: "Nhân sự", cls: "" },
+      { key: "count", label: "Tổng ca", cls: "num" }
+    ]
+      .concat(shiftTypes.map((st) => ({ key: SUMMARY_SHIFT_PREFIX + st, label: st, cls: "num shift-th", title: st })))
+      .concat([{ key: "total", label: "Tổng tiền", cls: "num" }]);
+
+    el.summaryHead.innerHTML =
+      "<tr>" +
+      headCols
+        .map((c) => {
+          const active = summarySort.key === c.key;
+          const arrow = active ? (summarySort.dir === 1 ? " ▲" : " ▼") : "";
+          return (
+            '<th class="sortable ' + c.cls + (active ? " sort-active" : "") + '" data-key="' +
+            window.DutyCalendar.escapeHTML(c.key) + '" title="' + window.DutyCalendar.escapeHTML(c.title || c.label) + '">' +
+            window.DutyCalendar.escapeHTML(c.label) + arrow +
+            "</th>"
+          );
+        })
+        .join("") +
+      "</tr>";
 
     el.summaryBody.innerHTML = list.length
       ? list
-          .map(
-            ([name, s]) =>
+          .map((e) => {
+            const shiftCells = shiftTypes
+              .map((st) => '<td class="num">' + (e.shifts[st] || 0) + "</td>")
+              .join("");
+            return (
               "<tr><td>" +
-              window.DutyCalendar.escapeHTML(name) +
-              "</td><td>" +
-              s.count +
-              "</td><td>" +
-              window.DutyCalendar.escapeHTML(window.DutySheets.formatAmountVND(s.total)) +
-              "</td></tr>"
-          )
+              window.DutyCalendar.escapeHTML(e.name) +
+              '</td><td class="num">' + e.count + "</td>" +
+              shiftCells +
+              '<td class="num">' + window.DutyCalendar.escapeHTML(window.DutySheets.formatAmountVND(e.total)) + "</td></tr>"
+            );
+          })
           .join("")
-      : '<tr><td colspan="3" class="no-results">Chưa có dữ liệu trong tháng này.</td></tr>';
+      : '<tr><td colspan="' + headCols.length + '" class="no-results">Chưa có dữ liệu trong tháng này.</td></tr>';
   }
+
+  // Bấm tiêu đề cột: đổi cột sắp xếp, hoặc đảo chiều nếu bấm lại cùng cột
+  el.summaryHead.addEventListener("click", (ev) => {
+    const th = ev.target.closest("th[data-key]");
+    if (!th) return;
+    const key = th.getAttribute("data-key");
+    if (summarySort.key === key) {
+      summarySort.dir = -summarySort.dir;
+    } else {
+      summarySort.key = key;
+      summarySort.dir = key === "name" ? 1 : -1;
+    }
+    renderMonthSummary();
+  });
 
   el.toggleSummaryBtn.addEventListener("click", () => {
     el.summaryWrap.style.display = el.summaryWrap.style.display === "none" ? "block" : "none";

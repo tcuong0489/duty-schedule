@@ -79,7 +79,8 @@
   // thường theo loại ca). Dùng cho "Lịch trực hôm nay".
   const STATUS_COLORS = {
     active: { bg: "#dcfce7", text: "#15803d" },
-    upcoming: { bg: "#fef9c3", text: "#a16207" }
+    upcoming: { bg: "#fef9c3", text: "#a16207" },
+    past: { bg: "#f3f4f6", text: "#6b7280" }
   };
 
   function shiftTag(shiftType, colorMap, opts) {
@@ -132,6 +133,14 @@
   // dòng đó được xác định là THVP (theo loại ca hoặc cột ghi chú).
   function thvpBadgeHTML(shiftType, note) {
     return isTHVPRow(shiftType, note) ? '<span class="thvp-badge" title="Trực THVP">THVP</span>' : "";
+  }
+
+  // Số tiền rút gọn cho lịch tháng: 450000 -> "450k" (chữ nhỏ, không xuống dòng).
+  function compactAmountVND(n) {
+    const v = Number(n);
+    if (!isFinite(v)) return "";
+    if (v % 1000 === 0) return v / 1000 + "k";
+    return v.toLocaleString("vi-VN");
   }
 
   function weekdayLabel(date) {
@@ -196,15 +205,19 @@
   function rowCardHTML(r, colorMap, highlightQuery, status) {
     const amountStr = r.amount != null ? window.DutySheets.formatAmountVND(r.amount) : "";
     const isActive = status === "active";
+    const isUpcoming = status === "upcoming";
+    const isPast = status === "past";
     return (
       '<div class="duty-card">' +
       '<div class="duty-card-top">' +
       shiftTag(r.shiftType, colorMap, { note: r.note, status: status }) +
       "</div>" +
       (amountStr ? '<div class="duty-amount">' + escapeHTML(amountStr) + "</div>" : "") +
-      '<div class="duty-name' + (isActive ? " duty-name-active" : "") + '">' +
+      '<div class="duty-name' + (isActive ? " duty-name-active" : "") + (isUpcoming ? " duty-name-upcoming" : "") + (isPast ? " duty-name-past" : "") + '">' +
       highlightName(r.name || "Chưa phân công", highlightQuery) +
       (isActive ? ' <span class="duty-name-now-dot" title="Đang trực"></span>' : "") +
+      (isUpcoming ? ' <span class="duty-name-wait-dot" title="Chưa đến giờ trực"></span>' : "") +
+      (isPast ? ' <span class="duty-name-past-dot" title="Đã hết ca"></span>' : "") +
       "</div>" +
       "</div>"
     );
@@ -261,7 +274,9 @@
       cell.textContent = w;
       header.appendChild(cell);
     });
-    container.appendChild(header);
+    const scrollWrap = document.createElement("div");
+    scrollWrap.className = "month-scroll";
+    scrollWrap.appendChild(header);
 
     const grid = document.createElement("div");
     grid.className = "month-grid";
@@ -306,14 +321,21 @@
               '<span class="month-name-text">' +
               highlightName(r.name, highlightQuery) +
               "</span>" +
-              '<span class="month-shift-mini" style="background:' +
-              c.bg +
-              ";color:" +
-              c.text +
-              ';">' +
-              escapeHTML(miniShiftLabel(r.shiftType)) +
-              "</span>" +
+              // THVP: chỉ hiện nhãn THVP (bỏ chữ Onsite/Online) cho gọn ô.
+              (isTHVPRow(r.shiftType, r.note)
+                ? ""
+                : '<span class="month-shift-mini" style="background:' +
+                  c.bg +
+                  ";color:" +
+                  c.text +
+                  ';">' +
+                  escapeHTML(miniShiftLabel(r.shiftType)) +
+                  "</span>") +
               thvpBadgeHTML(r.shiftType, r.note) +
+              // Số tiền rút gọn (vd 450k) ở cột cố định bên phải, không xuống dòng.
+              (r.amount != null
+                ? '<span class="month-amt">' + escapeHTML(compactAmountVND(r.amount)) + "</span>"
+                : "") +
               "</div>"
             );
           })
@@ -342,7 +364,8 @@
       grid.appendChild(cell);
     }
 
-    container.appendChild(grid);
+    scrollWrap.appendChild(grid);
+    container.appendChild(scrollWrap);
   }
 
   function renderLegend(container, colorMap) {
@@ -362,6 +385,8 @@
   }
 
   global.DutyCalendar = {
+    isTHVPRow,
+    thvpBadgeHTML,
     renderWeek,
     renderMonth,
     renderLegend,

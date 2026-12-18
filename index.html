@@ -28,7 +28,10 @@
         </span>
         <button class="btn primary" id="btnReload" title="Đồng bộ lại dữ liệu">⟳ Đồng bộ</button>
         <button class="btn no-print" id="btnPrint" title="In lịch trực">🖶 In lịch</button>
-        <button class="btn no-print" id="btnLogin" title="Đăng nhập để xem Tổng hợp &amp; Xuất Excel">🔒 Đăng nhập</button>
+        <button class="btn no-print" id="btnChangePw" title="Đổi mật khẩu" style="display:none;">🔑 Đổi mật khẩu</button>
+        <button class="btn no-print" id="btnAdmin" title="Quản trị người dùng" style="display:none;">⚙ Quản trị</button>
+        <button class="btn no-print" id="btnSolution" title="Tra cứu Solution" style="display:none;">📚 Solution</button>
+        <button class="btn no-print" id="btnLogin" title="Đăng nhập (tài khoản do admin cấp)">🔒 Đăng nhập</button>
       </div>
     </header>
 
@@ -90,8 +93,8 @@
       <div id="dayDetailPanel" class="day-detail" style="display:none;"></div>
     </section>
 
-    <!-- E. Tìm kiếm -->
-    <section class="section">
+    <!-- E. Tìm kiếm (chỉ hiện khi đã đăng nhập) -->
+    <section class="section" id="searchSection" style="display:none;">
       <div class="section-head">
         <h2>Tìm kiếm</h2>
       </div>
@@ -169,8 +172,7 @@
     <div class="login-modal-box">
       <h3>Đăng nhập</h3>
       <p class="hint-text">
-        Đăng nhập để xem mục "Tổng hợp theo người" và "Xuất Excel".
-      </p>
+        Đăng nhập bằng tài khoản do admin cấp để dùng các chức năng theo phân quyền.</p>
       <input type="text" id="loginUsername" placeholder="Tên đăng nhập" autocomplete="username" />
       <input type="password" id="loginPassword" placeholder="Mật khẩu" autocomplete="current-password" />
       <div id="loginError" class="login-error"></div>
@@ -181,12 +183,158 @@
     </div>
   </div>
 
+  <!-- Khung chat AI nổi ở góc phải dưới (chỉ hiện khi đã đăng nhập) -->
+  <div id="aiTeaser" class="ai-teaser no-print" style="display:none;">👋 Cần hỗ trợ? <strong>Hỏi trợ lý AI</strong> về lịch trực</div>
+  <button id="aiFab" class="ai-fab no-print" type="button" title="Hỏi đáp AI" style="display:none;"><span class="ai-fab-ico">🤖</span><span class="ai-fab-txt">Hỏi AI</span></button>
+  <div id="aiWidget" class="ai-widget no-print" style="display:none;">
+    <div class="ai-widget-head">
+      <span>🤖 Trợ lý AI</span>
+      <span>
+        <button id="aiClear" class="ai-head-btn" type="button" title="Xoá hội thoại">🗑</button>
+        <button id="aiMin" class="ai-head-btn" type="button" title="Thu nhỏ">✕</button>
+      </span>
+    </div>
+    <div id="aiLog" class="ai-log"></div>
+    <div class="ai-input-row">
+      <textarea id="aiInput" rows="2" placeholder="Nhập câu hỏi… (Enter để gửi)"></textarea>
+      <button class="btn primary" id="aiSend" type="button">Gửi</button>
+    </div>
+    <div class="ai-note">AI có thể trả lời chưa chính xác — hãy kiểm tra lại với lịch trực/solution gốc trước khi thao tác. Nội dung hỏi đáp được ghi lại để quản trị. Không nhập mật khẩu hay thông tin nhạy cảm.</div>
+  </div>
+
+  <div id="pwModal" class="login-modal no-print" style="display:none;">
+    <div class="login-modal-box">
+      <h3>Đổi mật khẩu</h3>
+      <p id="pwUser" class="hint-text"></p>
+      <input type="password" id="pwOld" placeholder="Mật khẩu hiện tại" autocomplete="current-password" />
+      <input type="password" id="pwNew" placeholder="Mật khẩu mới (tối thiểu 4 ký tự)" autocomplete="new-password" />
+      <input type="password" id="pwNew2" placeholder="Nhập lại mật khẩu mới" autocomplete="new-password" />
+      <div id="pwError" class="login-error"></div>
+      <div class="login-modal-actions">
+        <button class="btn" id="pwCancel" type="button">Huỷ</button>
+        <button class="btn primary" id="pwSave" type="button">Đổi mật khẩu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Màn hình Quản trị người dùng (chỉ admin) -->
+  <div id="adminScreen" class="solution-screen no-print" style="display:none;">
+    <div class="solution-head">
+      <div class="solution-head-title">⚙ Quản trị người dùng</div>
+      <div class="solution-head-actions">
+        <button class="btn" id="adminReload" type="button">⟳ Tải lại</button>
+        <button class="btn primary" id="adminClose" type="button">✕ Đóng</button>
+      </div>
+    </div>
+    <div class="solution-body">
+      <div class="adm-wrap">
+        <div class="adm-toolbar">
+          <button class="btn primary" id="adminAdd" type="button">＋ Thêm tài khoản</button>
+          <input type="text" id="adminFilter" placeholder="Lọc theo tên đăng nhập…" autocomplete="off" />
+          <span id="adminCount" class="adm-muted"></span>
+        </div>
+        <div id="adminStatus" class="solution-status"></div>
+        <div class="adm-tablewrap">
+          <table class="adm-table">
+            <thead><tr>
+              <th>Tên đăng nhập</th><th>Trạng thái</th>
+              <th>Tổng hợp theo người</th><th>Xuất Excel</th><th>Tìm kiếm</th><th>Xem tiền</th><th>Solution</th><th>Hỏi đáp AI</th>
+              <th>Cập nhật</th><th></th>
+            </tr></thead>
+            <tbody id="adminBody"></tbody>
+          </table>
+        </div>
+        <div class="solution-status">Quyền sửa/đổi lịch trực, duyệt yêu cầu và quản lý Ghi chú chỉ dành cho tài khoản admin. Đổi mật khẩu hoặc khoá tài khoản sẽ buộc người đó đăng nhập lại.</div>
+      </div>
+    </div>
+  </div>
+  <div id="admForm" class="login-modal no-print" style="display:none;">
+    <div class="login-modal-box adm-form-card">
+      <h3 id="admFormTitle">Thêm tài khoản</h3>
+      <label class="adm-lbl">Tên đăng nhập <input type="text" id="admUsername" autocomplete="off" placeholder="chữ thường, số, . _ -" /></label>
+      <label class="adm-lbl">Mật khẩu <input type="password" id="admPassword" autocomplete="new-password" /></label>
+      <label class="adm-check adm-small"><input type="checkbox" id="admShowPw" /> Hiện mật khẩu</label>
+      <div class="adm-lbl">Phân quyền</div>
+      <div class="adm-perms">
+          <label class="adm-check"><input type="checkbox" id="admPerm_summary" /> Tổng hợp theo người</label>
+          <label class="adm-check"><input type="checkbox" id="admPerm_export" /> Xuất Excel</label>
+          <label class="adm-check"><input type="checkbox" id="admPerm_search" /> Tìm kiếm</label>
+          <label class="adm-check"><input type="checkbox" id="admPerm_money" /> Xem tiền</label>
+          <label class="adm-check"><input type="checkbox" id="admPerm_solution" /> Solution</label>
+          <label class="adm-check"><input type="checkbox" id="admPerm_ai" /> Hỏi đáp AI</label>
+      </div>
+      <label class="adm-check"><input type="checkbox" id="admActive" /> Tài khoản đang hoạt động (bỏ chọn = khoá)</label>
+      <div id="admFormNote" class="adm-muted"></div>
+      <div id="admFormError" class="login-error"></div>
+      <div class="login-modal-actions">
+        <button class="btn" id="admCancel" type="button">Huỷ</button>
+        <button class="btn primary" id="admSave" type="button">Lưu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Màn hình tra cứu Solution (toàn màn hình) -->
+  <div id="solutionScreen" class="solution-screen no-print" style="display:none;">
+    <div class="solution-head">
+      <div class="solution-head-title">📚 Tra cứu Solution</div>
+      <div class="solution-head-actions">
+        <button class="btn" id="solutionReload" type="button" title="Tải lại danh sách từ Google Sheet">⟳ Tải lại</button>
+        <button class="btn primary" id="solutionClose" type="button">✕ Đóng</button>
+      </div>
+    </div>
+    <div class="solution-body">
+      <div class="solution-tabs">
+        <button class="sol-tab sol-tab-active" id="solTabSearch" type="button">🔎 Tra cứu solution</button>
+        <button class="sol-tab" id="solTabDG" type="button">✏️ Chỉnh sửa diễn giải</button>
+        <button class="sol-tab" id="solTabCK" type="button">💹 Cập nhật khoản vay CK</button>
+      </div>
+
+      <div id="solPaneSearch">
+        <div class="solution-search">
+          <input type="text" id="solutionQuery" placeholder="Gõ tên solution cần tra cứu… (vd: ngoại lệ dữ liệu, báo cáo nhạy cảm)" autocomplete="off" />
+          <button class="btn" id="solutionClear" type="button">Xoá</button>
+        </div>
+        <div id="solutionStatus" class="solution-status"></div>
+        <div id="solutionResults" class="solution-results"></div>
+      </div>
+
+      <div id="solPaneDG" style="display:none;">
+        <div class="solution-search">
+          <input type="text" id="dgInput" placeholder="Gõ: [số bút toán] [diễn giải mới] — vd: CTSF12345 Thanh toán tiền hàng tháng 12" autocomplete="off" />
+          <button class="btn primary" id="dgRun" type="button">Tạo câu lệnh</button>
+        </div>
+        <div class="solution-status">4 ký tự đầu của số bút toán xác định loại giao dịch (vd CTSF, AFSF, LPSF, TDSF). Dấu nháy đơn (') trong diễn giải được tự động đổi thành '' để câu lệnh SQL không bị lỗi.</div>
+        <div id="dgStatus" class="solution-status"></div>
+        <div id="dgResults" class="solution-results"></div>
+      </div>
+
+      <div id="solPaneCK" style="display:none;">
+        <div class="solution-status">Copy toàn bộ bảng từ Excel (gồm dòng tiêu đề + các dòng dữ liệu) rồi dán vào ô bên dưới. Các cột nhận diện: MPI_LEGACY_ID (bắt buộc), INTEREST DURATION, ECONOMIC ACTIVITY, LENDING CONTRACT LIMIT, SANCTION REFERENCE NUMBER, NORM SPECIAL, MPI SANC AUTHORTITY DESC, NGAYKYHOPDONG, NGAYKETTHUC (2 cột ngày cho ra câu update MPI_SANC_ISS_DT / MPI_SANC_EXP_DT). Tự nhận diện theo tiêu đề nên có thể dán bảng bất kỳ trong các loại trên.</div>
+        <textarea id="ckInput" class="ck-area" rows="9" spellcheck="false" placeholder="Dán dữ liệu từ Excel vào đây…"></textarea>
+        <div class="ck-actions">
+          <button class="btn primary" id="ckRun" type="button">Chuyển thành SQL</button>
+          <button class="btn" id="ckClear" type="button">Xoá</button>
+        </div>
+        <div id="ckStatus" class="solution-status"></div>
+        <textarea id="ckOutput" class="ck-area ck-out" rows="16" readonly spellcheck="false" style="display:none;"></textarea>
+        <div class="ck-actions" id="ckOutActions" style="display:none;">
+          <button class="btn" id="ckCopy" type="button">📋 Sao chép toàn bộ</button>
+          <button class="btn primary" id="ckExport" type="button">⬇ Xuất file .txt</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="config.js"></script>
   <script src="src/staff.js"></script>
   <script src="vendor/xlsx.full.min.js"></script>
   <script src="src/sheets.js"></script>
   <script src="src/secondary.js"></script>
   <script src="src/notes.js"></script>
+  <script src="src/solution.js"></script>
+  <script src="src/aichat.js"></script>
+  <script src="src/auth.js"></script>
+  <script src="src/admin.js"></script>
   <script src="src/edit.js"></script>
   <script src="src/calendar.js"></script>
   <script src="src/notification.js"></script>

@@ -19,7 +19,7 @@
     return authUser === (sub.EDITOR_USERNAME || "cuongnt10");
   }
 
-  // Bất kỳ ai đã đăng nhập (bất kể tài khoản nào trong AUTH_USERS) đều được
+  // Bất kỳ ai đã đăng nhập (bất kể tài khoản nào trong sheet "username") đều được
   // kéo-thả để GỬI yêu cầu đổi lịch — không cần là EDITOR_USERNAME.
   function canRequestDrag(cfg, authUser) {
     const sub = (cfg && cfg.EDIT_SOURCE) || {};

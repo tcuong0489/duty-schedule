@@ -225,11 +225,30 @@
     // 1 URL, khiến dữ liệu mới ghi vào Sheet không hiện ngay dù đã fetch lại.
     // Thêm query string khác nhau mỗi lần gọi sẽ buộc Google trả về bản mới.
     const url = cfg.APPSCRIPT_URL + (cfg.APPSCRIPT_URL.includes("?") ? "&" : "?") + "_ts=" + Date.now();
-    const res = await fetch(url, { cache: "no-store" });
-    if (!res.ok) throw new Error("Không gọi được Apps Script Web App (HTTP " + res.status + ")");
-    const json = await res.json();
-    const rawRows = Array.isArray(json) ? json : json.rows || json.data || [];
-    return normalizeRows(rawRows);
+    // Có TIMEOUT + tự thử lại 1 lần: nếu Apps Script phản hồi treo/chậm thì
+    // không để giao diện kẹt mãi ở "Đang tải..." mà báo lỗi rõ ràng.
+    const TIMEOUT_MS = 25000;
+    let lastErr = null;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+      try {
+        const tryUrl = attempt === 1 ? url : url + "&retry=" + attempt;
+        const res = await fetch(tryUrl, { cache: "no-store", signal: ctrl.signal });
+        if (!res.ok) throw new Error("Không gọi được Apps Script Web App (HTTP " + res.status + ")");
+        const json = await res.json();
+        const rawRows = Array.isArray(json) ? json : json.rows || json.data || [];
+        return normalizeRows(rawRows);
+      } catch (err) {
+        lastErr =
+          err && err.name === "AbortError"
+            ? new Error("Quá thời gian chờ " + TIMEOUT_MS / 1000 + " giây — Apps Script phản hồi quá chậm hoặc bị chặn mạng")
+            : err;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    throw lastErr;
   }
 
   async function fetchApiMode(cfg) {

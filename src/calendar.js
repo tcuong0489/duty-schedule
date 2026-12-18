@@ -135,6 +135,11 @@
     return isTHVPRow(shiftType, note) ? '<span class="thvp-badge" title="Trực THVP">THVP</span>' : "";
   }
 
+  // Số tiền CHỈ hiển thị khi đã đăng nhập (main.js gọi setShowMoney khi đổi
+  // trạng thái đăng nhập). Chưa đăng nhập -> không render số tiền ra DOM.
+  let showMoney = false;
+  function setShowMoney(v) { showMoney = !!v; }
+
   // Số tiền rút gọn cho lịch tháng: 450000 -> "450k" (chữ nhỏ, không xuống dòng).
   function compactAmountVND(n) {
     const v = Number(n);
@@ -178,8 +183,17 @@
     return overnight ? startMin + 10000 : startMin;
   }
 
+  // Ca "TTHT – Trực hệ thống CNTT 247 Online (17h00 – 24h00) NB 4h": Online + qua đêm (17h → 24h).
+  function isOnline247Evening(shiftType) {
+    return /online/i.test(String(shiftType || "")) && isOvernightShift(shiftType);
+  }
+
   function sortDutyRows(rows) {
     return rows.slice().sort((a, b) => {
+      // Ca 247 Online buổi tối luôn xếp CUỐI CÙNG trong ngày
+      const aO = isOnline247Evening(a.shiftType) ? 1 : 0;
+      const bO = isOnline247Evening(b.shiftType) ? 1 : 0;
+      if (aO !== bO) return aO - bO;
       const ka = shiftSortKey(a.shiftType);
       const kb = shiftSortKey(b.shiftType);
       if (ka !== kb) return ka - kb;
@@ -203,7 +217,7 @@
   // status: "active" | "upcoming" | "past" | undefined — xem STATUS_COLORS
   // ở trên (tô màu thanh ca trực + tên theo đúng trạng thái trong ngày).
   function rowCardHTML(r, colorMap, highlightQuery, status) {
-    const amountStr = r.amount != null ? window.DutySheets.formatAmountVND(r.amount) : "";
+    const amountStr = showMoney && r.amount != null ? window.DutySheets.formatAmountVND(r.amount) : "";
     const isActive = status === "active";
     const isUpcoming = status === "upcoming";
     const isPast = status === "past";
@@ -310,7 +324,10 @@
           .map((r) => {
             const c = colorFor(colorMap, r.shiftType);
             return (
-              '<div class="month-name-row" title="' +
+              '<div class="month-name-row' +
+              // Tô nền xanh lá ca 247 Online 17h–24h từ Thứ 2 đến Thứ 7 (Chủ nhật không tô)
+              (d.getDay() !== 0 && isOnline247Evening(r.shiftType) ? " month-row-online247" : "") +
+              '" title="' +
               escapeHTML(r.name) +
               " — " +
               escapeHTML(r.shiftType) +
@@ -333,7 +350,7 @@
                   "</span>") +
               thvpBadgeHTML(r.shiftType, r.note) +
               // Số tiền rút gọn (vd 450k) ở cột cố định bên phải, không xuống dòng.
-              (r.amount != null
+              (showMoney && r.amount != null
                 ? '<span class="month-amt">' + escapeHTML(compactAmountVND(r.amount)) + "</span>"
                 : "") +
               "</div>"
@@ -385,6 +402,7 @@
   }
 
   global.DutyCalendar = {
+    setShowMoney,
     isTHVPRow,
     thvpBadgeHTML,
     renderWeek,
@@ -395,6 +413,8 @@
     miniShiftLabel,
     weekdayLabel,
     sortDutyRows,
+    isOnline247Evening,
+    shiftSortKey,
     buildShiftColorMap,
     colorFor,
     fmtDate,

@@ -8,6 +8,10 @@
 (function (global) {
   "use strict";
 
+  // Token đăng nhập (do main.js cấp) — Apps Script dùng để xác minh quyền admin
+  let tokenProvider = () => "";
+  function setTokenProvider(fn) { tokenProvider = fn || (() => ""); }
+
   // Lấy TOÀN BỘ ghi chú của THÁNG HIỆN TẠI (server tự tính tháng theo
   // đồng hồ của Apps Script, xem monthKeyOf_ phía Apps Script).
   // Truyền kèm "user" hiện đang đăng nhập — server dùng để quyết định có
@@ -21,7 +25,7 @@
     }
     try {
       const sep = sub.APPSCRIPT_URL.includes("?") ? "&" : "?";
-      const urlNoCache = sub.APPSCRIPT_URL + sep + "_ts=" + Date.now() + "&user=" + encodeURIComponent(user || "");
+      const urlNoCache = sub.APPSCRIPT_URL + sep + "_ts=" + Date.now() + "&user=" + encodeURIComponent(user || "") + "&token=" + encodeURIComponent(tokenProvider() || "");
       const res = await fetch(urlNoCache, { cache: "no-store" });
       if (!res.ok) throw new Error("Không tải được ghi chú (HTTP " + res.status + ")");
       const json = await res.json();
@@ -52,7 +56,7 @@
     // tự xử lý preflight, nên phải tránh để tránh lỗi "Failed to fetch".
     const res = await fetch(sub.APPSCRIPT_URL, {
       method: "POST",
-      body: JSON.stringify(payload)
+      body: JSON.stringify(Object.assign({}, payload, { token: tokenProvider() || "" }))
     });
     if (!res.ok) throw new Error("Lỗi gửi yêu cầu (HTTP " + res.status + ")");
     const json = await res.json();
@@ -91,5 +95,6 @@
     await postAction_(cfg, { action: "login", user: username });
   }
 
-  global.DutyNotes = { fetchNotes, addNote, editNote, deleteNote, hideNote, unhideNote, logLogin };
+  global.DutyNotes = {
+    setTokenProvider, fetchNotes, addNote, editNote, deleteNote, hideNote, unhideNote, logLogin };
 })(window);

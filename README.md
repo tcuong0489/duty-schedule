@@ -845,3 +845,19 @@ Lưu ý:
   mở web.
 - Logic này chỉ áp dụng cho **lịch trực chính** (file Trung tâm hỗ trợ) —
   không liên quan tới "Ghi chú chung" hay "Nguồn phụ".
+
+
+---
+
+## Đăng nhập & Quản trị người dùng (sheet "username")
+
+Từ bản này, tài khoản, mật khẩu và quyền **không còn nằm trong `config.js`** (đã bỏ `AUTH_USERS`, `SUMMARY_EXPORT_USERS`) mà nằm trong sheet **`username`** của file Google Sheet Ghi chú, do Apps Script Ghi chú kiểm tra phía server.
+
+Cài đặt (làm 1 lần):
+1. Dán toàn bộ `NotesAppsScript-GhiChu.gs.txt` thay code Apps Script Ghi chú.
+2. Chọn hàm `initUsersSheet` → Run (nạp 26 tài khoản hiện có, mật khẩu cũ, lưu dạng băm).
+3. Chọn hàm `testGroqKey` → Run (cấp quyền UrlFetch nếu chưa).
+4. Deploy → Manage deployments → Edit → New version → Deploy (giữ nguyên URL /exec).
+5. Đăng nhập `cuongnt10` → nút **⚙ Quản trị** → đổi mật khẩu admin.
+
+Quyền theo tài khoản: Tổng hợp theo người, Xuất Excel, Tìm kiếm, Xem tiền, Solution, Hỏi đáp AI. Chỉ admin (`cuongnt10`) có màn Quản trị, sửa/đổi lịch trực, duyệt yêu cầu và quản lý Ghi chú.

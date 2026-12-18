@@ -58,44 +58,11 @@ window.DUTY_CONFIG = {
     // "Trực cuối ngày Onsite": { start: "17:00", end: "19:30" }
   },
 
-  // Tài khoản được phép ĐĂNG NHẬP (xem Chú giải quyền bên dưới để biết
-  // ai được xem thêm mục "Tổng hợp theo người" / "Xuất Excel").
-  // Đây chỉ là lớp bảo vệ đơn giản ở phía trình duyệt, không phải cơ
-  // chế bảo mật máy chủ.
-  AUTH_USERS: {
-    cuongnt10: "123",
-    ngocvth1: "1",
-    nhandt5: "1",
-    bangpt: "1",
-    dungkt: "1",
-    trangnth2: "1",
-    dinhvt: "1",
-    linhhtm1: "1",
-    manhpd: "1",
-    thunth3: "1",
-    thanhpv3: "1",
-    haitx1: "1",
-    huynq22: "1",
-    anhch: "1",
-    thaocp1: "1",
-    lamnn1: "1",
-    trangnt42: "1",
-    hoangt1: "1",
-    hantt21: "1",
-    trungtd2: "1",
-    tiendm1: "1",
-    minhpt: "1",
-    huydq: "1",
-    toannq: "1",
-    tula2: "1",
-    cuongnh7: "1"
-  },
-
-  // Trong số các tài khoản ở AUTH_USERS phía trên, CHỈ những tài khoản
-  // liệt kê dưới đây mới thấy mục "Tổng hợp theo người" và "Xuất Excel"
-  // sau khi đăng nhập — các tài khoản khác đăng nhập vẫn chỉ xem lịch
-  // trực + kéo-thả gửi yêu cầu đổi lịch (không thấy 2 mục này).
-  SUMMARY_EXPORT_USERS: ["cuongnt10", "nhandt5", "huydq", "toannq","ngocvth1"],
+  // ĐĂNG NHẬP & PHÂN QUYỀN: không còn khai báo ở đây. Danh sách tài khoản,
+  // mật khẩu (đã băm) và quyền (Tổng hợp theo người / Xuất Excel / Tìm kiếm / Xem tiền /
+  // Solution / Hỏi đáp AI) nằm trong sheet "username" của file Google Sheet
+  // Ghi chú và được quản lý bằng nút "⚙ Quản trị" (chỉ admin cuongnt10).
+  // Đăng nhập dùng URL Apps Script Ghi chú: NOTES_SOURCE.APPSCRIPT_URL bên dưới.
 
   // ==========================================================
   // NGUỒN DỮ LIỆU PHỤ (lịch trực của đơn vị/bộ phận khác) — hiển thị
@@ -129,7 +96,7 @@ window.DUTY_CONFIG = {
   // ==========================================================
   // GHI CHÚ CHUNG — hiển thị trong khối "Ghi chú" của mục "Thông báo
   // lịch trực". Mọi người xem được, nhưng CHỈ tài khoản EDITOR_USERNAME
-  // (phải đang đăng nhập — xem AUTH_USERS ở trên) mới thấy nút "✎ Sửa"
+  // (phải đang đăng nhập) mới thấy nút "✎ Sửa"
   // và lưu được nội dung mới cho mọi người cùng xem.
   // ==========================================================
   NOTES_SOURCE: {
@@ -139,11 +106,36 @@ window.DUTY_CONFIG = {
   },
 
   // ==========================================================
+  // TRA CỨU SOLUTION — nút "📚 Solution" ở đầu trang mở màn hình tra cứu.
+  // Dữ liệu lấy từ Google Sheet (cột: solution | mau | link) qua Apps Script
+  // riêng (file SolutionAppsScript.gs.txt). Triển khai xong dán URL /exec
+  // vào APPSCRIPT_URL bên dưới.
+  //   REQUIRE_LOGIN: true  => chỉ người đã đăng nhập mới thấy nút Solution.
+  // ==========================================================
+  SOLUTION_SOURCE: {
+    ENABLED: true,
+    APPSCRIPT_URL: "https://script.google.com/macros/s/AKfycbxC5FtQcCq7xcOhGot7AT6FYC8OVRP_DnZeM7mFui_T0WkgfparFyRTYycQqYcNo73F/exec",
+    REQUIRE_LOGIN: true
+  },
+
+  // ==========================================================
+  // HỎI ĐÁP AI (Groq) — tab "🤖 Hỏi đáp AI" trong màn hình Solution.
+  // Dùng CHUNG Apps Script Ghi chú (NOTES_SOURCE.APPSCRIPT_URL ở trên): API key
+  // Groq KHÔNG đặt ở đây mà nằm trong Script properties (GROQ_API_KEY) của
+  // Apps Script Ghi chú; mỗi lượt hỏi/đáp được ghi vào sheet "chatlog".
+  // APPSCRIPT_URL để trống = dùng URL của NOTES_SOURCE.
+  // ==========================================================
+  AI_SOURCE: {
+    ENABLED: true,
+    APPSCRIPT_URL: ""
+  },
+
+  // ==========================================================
   // ĐỔI LỊCH TRỰC — 2 mức quyền:
   //   - EDITOR_USERNAME (cuongnt10): sửa trực tiếp 1 ô, đổi tên giữa 2
   //     ngày NGAY LẬP TỨC (ghi thẳng vào Google Sheet), và DUYỆT/TỪ CHỐI
   //     các yêu cầu đổi lịch mà người khác gửi.
-  //   - BẤT KỲ tài khoản nào khác trong AUTH_USERS ở trên (đã đăng nhập):
+  //   - BẤT KỲ tài khoản nào khác (đã đăng nhập):
   //     CHỈ được kéo-thả để GỬI YÊU CẦU đổi ngày trực — không ghi gì vào
   //     Sheet ngay, phải chờ EDITOR_USERNAME duyệt mới có hiệu lực, và
   //     không có quyền nào khác (không sửa trực tiếp, không duyệt).

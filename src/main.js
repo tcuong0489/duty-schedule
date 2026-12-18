@@ -16,6 +16,9 @@
     currentView: "month",
     monthNameFilter: "",
     authUser: null,
+    authToken: null,
+    isAdmin: false,
+    perms: { summary: false, export: false, search: false, money: false, solution: false, ai: false },
     secondaryRows: [],
     // Ghi chú tháng — DANH SÁCH nhiều dòng (không còn 1 dòng/ghi đè).
     notes: [], // [{ row, text, updatedBy, updatedAt }, ...]
@@ -40,14 +43,10 @@
   // kéo-thả diễn ra trên cùng trang, không cần serialize qua dataTransfer.
   let dragSourceRow = null;
 
-  const AUTH_USERS = cfg.AUTH_USERS || {};
-  // Tra cứu tài khoản KHÔNG phân biệt hoa/thường — gõ "BangPT", "bangpt"
-  // hay "BANGPT" đều đăng nhập được, miễn khớp đúng user đã khai báo.
-  const AUTH_USERS_LOWER = {};
-  Object.keys(AUTH_USERS).forEach((k) => {
-    AUTH_USERS_LOWER[k.toLowerCase()] = AUTH_USERS[k];
-  });
-  const AUTH_STORAGE_KEY = "dutyAuthUser";
+  // Người dùng & quyền nằm trong sheet "username" (qua Apps Script Ghi chú).
+  // Phiên đăng nhập lưu ở localStorage dạng JSON {u: tên, t: token, p: quyền, a: admin?}.
+  const AUTH_STORAGE_KEY = "dutyAuthSession";
+  const noPerms = () => ({ summary: false, export: false, search: false, money: false, solution: false, ai: false });
 
   // ---------- DOM refs ----------
   const el = {
@@ -58,6 +57,17 @@
     syncBadgeText: document.getElementById("syncBadgeText"),
     btnReload: document.getElementById("btnReload"),
     btnPrint: document.getElementById("btnPrint"),
+    btnSolution: document.getElementById("btnSolution"),
+    btnAdmin: document.getElementById("btnAdmin"),
+    btnChangePw: document.getElementById("btnChangePw"),
+    pwModal: document.getElementById("pwModal"),
+    pwUser: document.getElementById("pwUser"),
+    pwOld: document.getElementById("pwOld"),
+    pwNew: document.getElementById("pwNew"),
+    pwNew2: document.getElementById("pwNew2"),
+    pwError: document.getElementById("pwError"),
+    pwSave: document.getElementById("pwSave"),
+    pwCancel: document.getElementById("pwCancel"),
     stateBanners: document.getElementById("stateBanners"),
     noticeGrid: document.getElementById("noticeGrid"),
     legendList: document.getElementById("legendList"),
@@ -71,6 +81,7 @@
     viewWeekBtn: document.getElementById("viewWeekBtn"),
     viewMonthBtn: document.getElementById("viewMonthBtn"),
     upcomingTitle: document.getElementById("upcomingTitle"),
+    searchSection: document.getElementById("searchSection"),
     dayDetailPanel: document.getElementById("dayDetailPanel"),
     monthNameFilter: document.getElementById("monthNameFilter"),
     clearMonthNameFilter: document.getElementById("clearMonthNameFilter"),
@@ -105,31 +116,40 @@
     secondaryNoticeGroups: document.getElementById("secondaryNoticeGroups")
   };
 
-  // ---------- Đăng nhập: chỉ để xem "Tổng hợp theo người" & "Xuất Excel" ----------
-  // Trong số các tài khoản đăng nhập được (AUTH_USERS), CHỈ những tài
-  // khoản trong SUMMARY_EXPORT_USERS mới thấy 2 mục này — tài khoản khác
-  // đăng nhập vẫn chỉ xem lịch + kéo-thả gửi yêu cầu đổi lịch.
-  function canViewSummaryExport() {
-    if (!state.authUser) return false;
-    const list = (cfg.SUMMARY_EXPORT_USERS || []).map((u) => String(u).toLowerCase());
-    return list.indexOf(state.authUser) !== -1;
-  }
+  // ---------- Đăng nhập & phân quyền (sheet "username" qua Apps Script Ghi chú) ----------
+  // Quyền theo từng tài khoản: Tổng hợp & Xuất Excel / Tìm kiếm / Xem tiền / Solution / Hỏi đáp AI.
+  // Admin (cuongnt10) có đủ quyền + màn hình Quản trị + quyền sửa lịch/duyệt yêu cầu/ghi chú.
+  function canViewSummary() { return !!state.authUser && !!state.perms.summary; }
+  function canExport() { return !!state.authUser && !!state.perms.export; }
 
   function applyAuthUI() {
     const loggedIn = !!state.authUser;
-    const canSummary = canViewSummaryExport();
-    el.exportSection.style.display = canSummary ? "" : "none";
-    el.summarySection.style.display = canSummary ? "" : "none";
+    const solCfg = cfg.SOLUTION_SOURCE || {};
+    const P = state.perms;
+    // Chưa đăng nhập: Solution hiện theo REQUIRE_LOGIN; đã đăng nhập: theo quyền "Solution" của tài khoản.
+    const canSolution = !!solCfg.ENABLED && (loggedIn ? !!P.solution : !solCfg.REQUIRE_LOGIN);
+    el.btnSolution.style.display = canSolution ? "" : "none";
+    if (!canSolution && window.DutySolution) window.DutySolution.close();
+    el.btnAdmin.style.display = loggedIn && state.isAdmin ? "" : "none";
+    el.btnChangePw.style.display = loggedIn ? "" : "none";
+    if (!loggedIn) el.pwModal.style.display = "none";
+    if (!(loggedIn && state.isAdmin) && window.DutyAdmin) window.DutyAdmin.close();
+    window.DutyAI.setVisible(!!(cfg.AI_SOURCE && cfg.AI_SOURCE.ENABLED) && (!loggedIn || !!P.ai)); // chat AI nổi: khách cũng dùng được; tài khoản bị tắt quyền thì ẩn
+    window.DutyCalendar.setShowMoney(loggedIn && !!P.money); // số tiền: cần đăng nhập + quyền "Xem tiền"
+    el.searchSection.style.display = loggedIn && P.search ? "" : "none"; // Tìm kiếm: cần quyền "Tìm kiếm"
+    el.exportSection.style.display = canExport() ? "" : "none"; // Xuất Excel: quyền "Xuất Excel"
+    el.summarySection.style.display = canViewSummary() ? "" : "none"; // Tổng hợp theo người: quyền "Tổng hợp theo người"
     if (loggedIn) {
       el.btnLogin.textContent = "🔓 Đăng xuất (" + state.authUser + ")";
       el.btnLogin.title = "Đăng xuất";
     } else {
       el.btnLogin.textContent = "🔒 Đăng nhập";
-      el.btnLogin.title = "Đăng nhập để xem Tổng hợp & Xuất Excel";
+      el.btnLogin.title = "Đăng nhập (tài khoản do admin cấp)";
     }
     // Nút "✎ Sửa" ghi chú chỉ hiện khi đã đăng nhập đúng EDITOR_USERNAME —
     // vẽ lại khối Thông báo để cập nhật ngay khi đăng nhập/đăng xuất.
     if (typeof renderNotice === "function" && state.rows) renderNotice();
+    if (typeof renderToday === "function" && state.rows) renderToday();
     // Tương tự, bật/tắt ngay nút sửa + kéo-thả đổi lịch trực khi đăng
     // nhập/đăng xuất, kể cả khi đang mở lịch tháng hay panel chi tiết ngày.
     if (typeof renderMonth === "function" && state.rows.length) {
@@ -141,6 +161,7 @@
   }
 
   function openLoginModal() {
+    el.loginError.className = "login-error";
     el.loginError.textContent = "";
     el.loginUsername.value = "";
     el.loginPassword.value = "";
@@ -152,28 +173,73 @@
     el.loginModal.style.display = "none";
   }
 
-  function attemptLogin() {
-    const uRaw = (el.loginUsername.value || "").trim();
-    const u = uRaw.toLowerCase();
+  function saveSession() {
+    try {
+      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ u: state.authUser, t: state.authToken, p: state.perms, a: state.isAdmin }));
+    } catch (e) {}
+  }
+
+  function setSession(info, token) {
+    state.authUser = String(info.user || "").toLowerCase();
+    if (token) state.authToken = token;
+    state.perms = Object.assign(noPerms(), info.perms || {});
+    state.isAdmin = !!info.isAdmin;
+    saveSession();
+  }
+
+  let loginBusy = false;
+  async function attemptLogin() {
+    if (loginBusy) return;
+    const u = (el.loginUsername.value || "").trim().toLowerCase();
     const p = el.loginPassword.value || "";
-    if (u && AUTH_USERS_LOWER[u] != null && String(AUTH_USERS_LOWER[u]) === p) {
-      state.authUser = u; // lưu dạng chữ thường để so khớp nhất quán (vd với EDITOR_USERNAME)
-      try { localStorage.setItem(AUTH_STORAGE_KEY, u); } catch (e) {}
+    if (!u || !p) {
+      el.loginError.textContent = "Vui lòng nhập tên đăng nhập và mật khẩu.";
+      return;
+    }
+    loginBusy = true;
+    el.loginSubmitBtn.disabled = true;
+    el.loginSubmitBtn.textContent = "Đang xử lý…";
+    el.loginError.className = "login-error login-busy";
+    el.loginError.innerHTML = '<span class="spin"></span> Đang xác thực tài khoản…';
+    try {
+      // Mật khẩu được kiểm tra phía server (sheet "username"); server cũng ghi nhật ký đăng nhập.
+      const t0 = performance.now();
+      const r = await window.DutyAuth.login(cfg, u, p);
+      console.info("[login] tổng " + Math.round(performance.now() - t0) + " ms, xử lý server " + r.ms + " ms");
+      setSession(r, r.token);
+      window.DutyAuth.logLogin(cfg, r.token); // ghi nhật ký, không chờ kết quả
       applyAuthUI();
       closeLoginModal();
-      // Ghi nhật ký đăng nhập (sheet "login") — chạy nền, không chặn việc đăng nhập.
-      if (window.DutyNotes && window.DutyNotes.logLogin) {
-        window.DutyNotes.logLogin(cfg, u).catch((err) => console.warn("Không ghi được nhật ký đăng nhập:", err.message || err));
-      }
-    } else {
-      el.loginError.textContent = "Sai tên đăng nhập hoặc mật khẩu.";
+    } catch (err) {
+      el.loginError.className = "login-error";
+      el.loginError.textContent = err.message || "Đăng nhập không thành công.";
+    } finally {
+      loginBusy = false;
+      el.loginSubmitBtn.disabled = false;
+      el.loginSubmitBtn.textContent = "Đăng nhập";
     }
   }
 
   function logout() {
     state.authUser = null;
+    state.authToken = null;
+    state.isAdmin = false;
+    state.perms = noPerms();
     try { localStorage.removeItem(AUTH_STORAGE_KEY); } catch (e) {}
     applyAuthUI();
+  }
+
+  // Xác minh lại phiên đã lưu với server (quyền có thể đã đổi, tài khoản có thể bị khoá/xoá).
+  async function revalidateSession() {
+    if (!state.authToken) return;
+    try {
+      const r = await window.DutyAuth.me(cfg, state.authToken);
+      setSession(r, null);
+      applyAuthUI();
+    } catch (err) {
+      if (err && err.server) logout(); // server từ chối: phiên hết hạn / bị khoá / đổi mật khẩu
+      // lỗi mạng: giữ nguyên phiên đang dùng
+    }
   }
 
   el.btnLogin.addEventListener("click", () => {
@@ -194,10 +260,19 @@
 
   // Khôi phục đăng nhập đã lưu (localStorage — giữ qua nhiều tab và lần mở lại trình duyệt)
   try {
-    const saved = localStorage.getItem(AUTH_STORAGE_KEY);
-    if (saved && AUTH_USERS_LOWER[saved.toLowerCase()] != null) state.authUser = saved.toLowerCase();
+    localStorage.removeItem("dutyAuthUser"); // định dạng cũ (chưa có token) — bắt đăng nhập lại 1 lần
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+    const saved = raw ? JSON.parse(raw) : null;
+    if (saved && saved.u && saved.t) {
+      state.authUser = String(saved.u).toLowerCase();
+      state.authToken = saved.t;
+      state.perms = Object.assign(noPerms(), saved.p || {});
+      state.isAdmin = !!saved.a;
+    }
   } catch (e) {}
+  window.DutyNotes.setTokenProvider(() => state.authToken);
   applyAuthUI();
+  revalidateSession();
 
   // ---------- Header: org name + clock ----------
   // Logo SHB giờ là ảnh cố định (assets/logo-shb.png) ở index.html, không
@@ -226,6 +301,26 @@
     el.stateBanners.innerHTML = html || "";
   }
 
+  // ---------- Cache dữ liệu lần tải trước (hiện ngay, rồi cập nhật ngầm) ----------
+  const ROWS_CACHE_KEY = "duty_rows_cache_v1";
+  function saveRowsCache(rows) {
+    try {
+      localStorage.setItem(ROWS_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), rows: rows }));
+    } catch (e) { /* hết dung lượng / bị chặn: bỏ qua */ }
+  }
+  function loadRowsCache() {
+    try {
+      const raw = localStorage.getItem(ROWS_CACHE_KEY);
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      if (!obj || !Array.isArray(obj.rows)) return null;
+      const rows = obj.rows
+        .map((r) => Object.assign({}, r, { date: new Date(r.date) }))
+        .filter((r) => !isNaN(r.date));
+      return rows.length ? rows : null;
+    } catch (e) { return null; }
+  }
+
   // ---------- Load data ----------
   async function loadData(isManual) {
     setSyncBadge("loading", isManual ? "Đang đồng bộ..." : "Đang tải...");
@@ -236,6 +331,7 @@
       state.isDemo = result.isDemo;
       state.lastSynced = new Date();
       state.colorMap = window.DutyCalendar.buildShiftColorMap(result.rows);
+      if (!result.isDemo) saveRowsCache(result.rows);
 
       setSyncBadge("ok", "Đã đồng bộ");
       el.dataSourceText.textContent =
@@ -258,7 +354,9 @@
       setBanner(
         '<div class="state-banner error">✖ Không thể kết nối Google Sheets: ' +
           window.DutyCalendar.escapeHTML(err.message || String(err)) +
-          ". Hệ thống sẽ KHÔNG hiển thị dữ liệu giả — vui lòng kiểm tra lại cấu hình hoặc kết nối mạng." +
+          (state.lastGoodRows && state.lastGoodRows.length
+            ? ". Đang hiển thị dữ liệu đã lưu gần nhất (có thể chưa mới) — bấm Đồng bộ để thử lại."
+            : ". Hệ thống sẽ KHÔNG hiển thị dữ liệu giả — vui lòng kiểm tra lại cấu hình hoặc kết nối mạng.") +
           "</div>"
       );
       // Theo yêu cầu: không hiển thị dữ liệu giả khi kết nối thất bại.
@@ -300,6 +398,10 @@
     const isWd = d >= 1 && d <= 5;
     if (isWd && isOnline247Shift(r.shiftType) && /17h/.test(r.shiftType)) {
       w.start = new Date(r.date); w.start.setHours(20, 0, 0, 0);
+    } else if (isWd && isOnsiteEndOfDayShift(r.shiftType)) {
+      // Onsite cuối ngày Thứ 2–6: vẫn tính là đang trực đến 20h00 (khớp khối
+      // "Trực TTHT"), sau 20h00 mới chuyển trạng thái hết ca.
+      w.end = new Date(r.date); w.end.setHours(20, 0, 0, 0);
     } else if (!isWd && /thvp/i.test(String(r.shiftType || ""))) {
       w.start = new Date(r.date); w.start.setHours(0, 0, 0, 0);
     }
@@ -1165,7 +1267,7 @@
       '<div class="day-detail-row' + (draggable ? " day-detail-row-editable" : "") + '">' +
       '<span class="day-detail-name">' + window.DutyCalendar.highlightName(r.name, state.monthNameFilter) + "</span>" +
       window.DutyCalendar.shiftTag(r.shiftType, state.colorMap, { note: r.note }) +
-      (r.amount != null
+      (state.perms.money && r.amount != null
         ? '<span class="day-detail-amount">' +
           window.DutyCalendar.escapeHTML(window.DutySheets.formatAmountVND(r.amount)) +
           "</span>"
@@ -1528,7 +1630,35 @@
   el.btnRunSearch.addEventListener("click", runSearch);
 
   // ---------- Render all ----------
+  // Chẩn đoán tên ca: mở trang với ?debug=ca để xem từng "loại ca" trong dữ liệu được
+  // hiểu thế nào (giờ đọc được từ tên, khoá sắp xếp). Dùng khi thứ tự/màu ca bị sai.
+  function showShiftDebug() {
+    try {
+      if (!/[?&]debug=ca\b/.test(location.search)) return;
+      const map = new Map();
+      (state.rows || []).forEach((r) => {
+        const k = r.shiftType || "(trống)";
+        map.set(k, (map.get(k) || 0) + 1);
+      });
+      const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+      let box = document.getElementById("shiftDebug");
+      if (!box) {
+        box = document.createElement("div");
+        box.id = "shiftDebug";
+        box.style.cssText = "position:fixed;left:10px;top:10px;z-index:99999;max-height:90vh;max-width:96vw;overflow:auto;background:#fff;border:2px solid #dc2626;border-radius:10px;padding:10px 14px;font:12.5px/1.45 ui-monospace,Consolas,monospace;box-shadow:0 10px 30px rgba(0,0,0,.3)";
+        document.body.appendChild(box);
+      }
+      let h = "<b>Chẩn đoán loại ca</b> <button onclick=\"this.parentNode.remove()\">Đóng</button><table border=1 cellpadding=4 style=\"border-collapse:collapse;margin-top:6px\"><tr><th>Số dòng</th><th>Loại ca (nguyên văn trong dữ liệu)</th><th>Giờ đọc được</th><th>Khoá xếp</th></tr>";
+      Array.from(map.entries()).sort((a, b) => window.DutyCalendar.shiftSortKey(a[0]) - window.DutyCalendar.shiftSortKey(b[0])).forEach(([k, n]) => {
+        const w = window.DutyNotification.parseTimeWindowFromLabel(k);
+        h += "<tr><td align=right>" + n + "</td><td>" + esc(JSON.stringify(k)) + "</td><td>" + (w ? w.start + " → " + w.end : "<span style=color:#dc2626>KHÔNG đọc được giờ</span>") + "</td><td>" + window.DutyCalendar.shiftSortKey(k) + "</td></tr>";
+      });
+      box.innerHTML = h + "</table>";
+    } catch (e) { /* chẩn đoán không được làm hỏng trang */ }
+  }
+
   function renderAll() {
+    showShiftDebug();
     populateFilterOptions();
     renderLegend();
     renderNotice();
@@ -1599,6 +1729,41 @@
     loadRequests();
   });
   el.btnPrint.addEventListener("click", () => window.print());
+  el.btnSolution.addEventListener("click", () => window.DutySolution.open(cfg));
+  function closePwModal() { el.pwModal.style.display = "none"; }
+  el.btnChangePw.addEventListener("click", () => {
+    el.pwUser.textContent = "Tài khoản: " + state.authUser;
+    el.pwOld.value = el.pwNew.value = el.pwNew2.value = "";
+    el.pwError.className = "login-error";
+    el.pwError.textContent = "";
+    el.pwModal.style.display = "flex";
+    el.pwOld.focus();
+  });
+  el.pwCancel.addEventListener("click", closePwModal);
+  let pwBusy = false;
+  async function submitPw() {
+    if (pwBusy) return;
+    const o = el.pwOld.value, n = el.pwNew.value;
+    if (!o || !n) { el.pwError.textContent = "Vui lòng nhập đủ mật khẩu hiện tại và mật khẩu mới."; return; }
+    if (n.length < 4) { el.pwError.textContent = "Mật khẩu mới phải từ 4 ký tự trở lên."; return; }
+    if (n !== el.pwNew2.value) { el.pwError.textContent = "Hai lần nhập mật khẩu mới không khớp."; return; }
+    pwBusy = true; el.pwSave.disabled = true;
+    el.pwError.className = "login-error login-busy";
+    el.pwError.innerHTML = '<span class="spin"></span> Đang đổi mật khẩu…';
+    try {
+      const r = await window.DutyAuth.changePassword(cfg, state.authToken, o, n);
+      setSession(r, r.token); // token mới (token cũ mất hiệu lực sau khi đổi mật khẩu)
+      closePwModal();
+      alert("Đã đổi mật khẩu thành công.");
+    } catch (err) {
+      if (err && err.server && /Phiên đăng nhập/.test(err.message)) { closePwModal(); logout(); }
+      el.pwError.className = "login-error";
+      el.pwError.textContent = err.message || "Không đổi được mật khẩu.";
+    } finally { pwBusy = false; el.pwSave.disabled = false; }
+  }
+  el.pwSave.addEventListener("click", submitPw);
+  [el.pwOld, el.pwNew, el.pwNew2].forEach((i) => i.addEventListener("keydown", (e) => { if (e.key === "Enter") submitPw(); if (e.key === "Escape") closePwModal(); }));
+  el.btnAdmin.addEventListener("click", () => window.DutyAdmin.open(cfg, () => state.authToken));
 
   // ---------- Auto refresh ----------
   const intervalMin = Math.min(5, Math.max(1, Number(cfg.SYNC_INTERVAL_MINUTES) || 2));
@@ -1610,6 +1775,17 @@
   }, intervalMin * 60 * 1000);
 
   // ---------- Init ----------
+  window.DutyAI.configure({ getRows: () => state.rows, getUser: () => state.authUser, getToken: () => state.authToken });
+  window.DutyAI.wire(cfg);
+  // Hiện NGAY dữ liệu đã lưu từ lần trước (nếu có) trong lúc chờ Google trả lời.
+  (function showCachedRows() {
+    const cached = loadRowsCache();
+    if (!cached) return;
+    state.rows = cached;
+    state.lastGoodRows = cached;
+    state.colorMap = window.DutyCalendar.buildShiftColorMap(cached);
+    renderAll();
+  })();
   loadData(false);
   loadSecondaryData();
   loadNotes();
